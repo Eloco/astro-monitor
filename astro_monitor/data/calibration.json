@@ -1,0 +1,31 @@
+{
+ "note": "食带宽度算法的外部对照基准。数值取自 NASA GSFC《Five Millennium Canon of Solar Eclipses》年表页面的 Path Width（食甚时刻地面最大宽度），用于回归：算法偏差超过 tolerance_pct 即判失败。",
+ "retrieved_at": "2026-12-18",
+ "tolerance_pct": 4.0,
+ "cases": [
+  {
+   "date": "2027-02-06",
+   "title": "日环食",
+   "nasa_width_km": 282,
+   "source_url": "https://eclipse.gsfc.nasa.gov/OH/OH2027.html"
+  },
+  {
+   "date": "2027-08-02",
+   "title": "日全食",
+   "nasa_width_km": 258,
+   "source_url": "https://eclipse.gsfc.nasa.gov/OH/OH2027.html"
+  },
+  {
+   "date": "2028-01-26",
+   "title": "日环食",
+   "nasa_width_km": 323,
+   "source_url": "https://eclipse.gsfc.nasa.gov/OH/OH2028.html"
+  },
+  {
+   "date": "2028-07-22",
+   "title": "日全食",
+   "nasa_width_km": 230,
+   "source_url": "https://eclipse.gsfc.nasa.gov/OH/OH2028.html"
+  }
+ ]
+}

@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天文事件监控台 · ASTRO WATCH</title>
+<style>
+:root{
+  --bg:#04060c; --panel:#0a1120; --panel2:#0d1526; --line:rgba(120,170,255,.13);
+  --txt:#dae3f4; --dim:#7c8ba6; --dim2:#54627c;
+  --cyan:#4fd1ff; --amber:#ffb15c; --violet:#a78bfa; --green:#52e0a4; --red:#ff5d6c; --moon:#cfd8ea;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:14px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+#stars{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.75}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(1200px 600px at 50% -10%,rgba(60,120,220,.20),transparent 70%),
+             radial-gradient(900px 500px at 90% 10%,rgba(160,110,255,.10),transparent 70%),
+             radial-gradient(700px 400px at 5% 30%,rgba(30,200,255,.07),transparent 70%)}
+.wrap{position:relative;z-index:2;max-width:1440px;margin:0 auto;padding:0 22px 80px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:40;backdrop-filter:blur(14px);
+  background:linear-gradient(180deg,rgba(4,6,12,.94),rgba(4,6,12,.72));
+  border-bottom:1px solid var(--line)}
+.hd{max-width:1440px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;min-width:240px}
+.logo{width:38px;height:38px;border-radius:50%;border:1px solid rgba(120,170,255,.35);
+  display:grid;place-items:center;position:relative;flex:0 0 auto;
+  background:radial-gradient(circle at 32% 30%,#2b4a7d,#0a1526 65%)}
+.logo::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid rgba(79,209,255,.18)}
+.logo svg{width:22px;height:22px}
+h1{margin:0;font-size:17px;letter-spacing:.06em;font-weight:500}
+h1 small{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.24em;
+  color:var(--dim2);font-weight:400;margin-top:2px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.chip{display:flex;align-items:center;gap:7px;padding:5px 11px;border-radius:8px;
+  border:1px solid var(--line);background:rgba(12,20,36,.7);font-size:12px}
+.chip b{font-family:var(--mono);font-weight:500;font-size:12.5px}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px currentColor}
+.chip .lbl{color:var(--dim2)}
+.chip.warn i{background:var(--amber)}.chip.bad i{background:var(--red)}
+.clock{text-align:right;line-height:1.35}
+.clock .t{font-family:var(--mono);font-size:15px;letter-spacing:.04em}
+.clock .d{font-size:10.5px;color:var(--dim2);letter-spacing:.06em}
+
+/* ---------- nav ---------- */
+nav{position:sticky;top:64px;z-index:35;background:rgba(4,6,12,.88);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line)}
+.nv{max-width:1440px;margin:0 auto;padding:0 22px;display:flex;gap:2px;overflow-x:auto}
+.nv a{color:var(--dim);text-decoration:none;padding:10px 14px;font-size:12.5px;white-space:nowrap;
+  border-bottom:2px solid transparent;transition:.18s}
+.nv a:hover{color:var(--txt)}
+.nv a.on{color:var(--cyan);border-bottom-color:var(--cyan)}
+
+/* ---------- generic ---------- */
+section{padding-top:34px}
+.shead{display:flex;align-items:baseline;gap:12px;margin:0 0 14px}
+.shead h2{margin:0;font-size:15px;font-weight:500;letter-spacing:.05em}
+.shead .en{font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--dim2);text-transform:uppercase}
+.shead .hint{margin-left:auto;font-size:11.5px;color:var(--dim2)}
+.card{background:linear-gradient(160deg,rgba(18,27,46,.92),rgba(8,12,22,.95));
+  border:1px solid var(--line);border-radius:14px;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(120,190,255,.5),transparent)}
+.pad{padding:16px 18px}
+.dimc{color:var(--dim)}
+.grid{display:grid;gap:14px}
+
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-top:18px}
+@media(max-width:980px){.hero{grid-template-columns:1fr}}
+.next{padding:22px 24px;min-height:212px;display:flex;flex-direction:column}
+.next .kicker{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:var(--cyan);margin-bottom:10px}
+.next .ttl{font-size:30px;font-weight:500;letter-spacing:.02em;line-height:1.25}
+.next .sub{color:var(--dim);font-size:12.5px;margin-top:6px}
+.next .cd{margin-top:auto;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.next .cd .big{font-family:var(--mono);font-size:34px;letter-spacing:.02em;color:#fff;
+  text-shadow:0 0 26px rgba(79,209,255,.45)}
+.next .cd .small{font-size:11.5px;color:var(--dim2);padding-bottom:8px}
+.up3{display:flex;flex-direction:column;gap:0;margin-top:14px;border-top:1px solid var(--line)}
+.up3 .row{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(120,170,255,.06);font-size:12.5px}
+.up3 .row:last-child{border-bottom:0}
+.up3 .dt{font-family:var(--mono);color:var(--dim);font-size:11.5px;flex:0 0 88px}
+.up3 .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up3 .rr{font-family:var(--mono);color:var(--dim2);font-size:11px}
+
+.spx{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.spx .cell{background:rgba(8,12,22,.6);padding:14px 16px}
+.spx .lb{font-size:10.5px;letter-spacing:.14em;color:var(--dim2);font-family:var(--mono)}
+.spx .vl{font-family:var(--mono);font-size:22px;margin-top:4px;line-height:1.1}
+.spx .un{font-size:11px;color:var(--dim2);font-family:var(--mono);margin-left:3px}
+.spx .tagline{font-size:11.5px;color:var(--dim);margin-top:2px}
+.gauge{padding:16px 18px}
+.gauge .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:10px;position:relative}
+.gauge .bar i{display:block;height:100%;border-radius:4px;transition:width .6s}
+.gauge .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--dim2);margin-top:5px}
+.risk{display:flex;align-items:center;gap:10px}
+.risk .dot{width:11px;height:11px;border-radius:50%;box-shadow:0 0 14px currentColor}
+
+/* ---------- timeline ---------- */
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.fbtn{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(12,20,36,.6);
+  color:var(--dim);font-size:12px;cursor:pointer;transition:.15s;font-family:inherit}
+.fbtn:hover{color:var(--txt);border-color:rgba(120,170,255,.32)}
+.fbtn.on{background:rgba(79,209,255,.14);border-color:rgba(79,209,255,.55);color:#c9f0ff}
+.tools input,.tools select{background:rgba(12,20,36,.7);border:1px solid var(--line);color:var(--txt);
+  border-radius:8px;padding:5px 10px;font-size:12px;font-family:inherit;outline:none}
+.tools input{width:180px}
+.tools input:focus{border-color:rgba(79,209,255,.5)}
+.tools .sp{flex:1}
+.tgl{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tgl button{background:transparent;border:0;color:var(--dim);font-size:11.5px;padding:5px 10px;cursor:pointer;font-family:inherit}
+.tgl button.on{background:rgba(79,209,255,.16);color:#c9f0ff}
+
+.mhead{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-family:var(--mono);
+  font-size:11.5px;letter-spacing:.16em;color:var(--dim)}
+.mhead::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.mhead .cnt{color:var(--dim2);letter-spacing:0}
+.ev{display:flex;gap:14px;padding:11px 14px;border-radius:11px;border:1px solid transparent;
+  transition:.15s;align-items:flex-start}
+.ev:hover{background:rgba(20,32,56,.6);border-color:rgba(120,170,255,.18)}
+.ev .d{flex:0 0 76px;font-family:var(--mono);line-height:1.25}
+.ev .d b{font-size:15px;font-weight:500;letter-spacing:.02em}
+.ev .d span{display:block;font-size:10.5px;color:var(--dim2)}
+.ev .d em{display:block;font-style:normal;font-size:10.5px;color:var(--dim);margin-top:1px}
+.ev .b{flex:1;min-width:0}
+.ev .t{font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ev .s{font-size:11.5px;color:var(--dim);margin-top:3px;word-break:break-word}
+.ev .r{flex:0 0 auto;text-align:right;font-family:var(--mono);font-size:11px;color:var(--dim2);padding-top:3px}
+.ev.hot .r{color:var(--amber)}
+.ev.past{opacity:.45}
+.tag{font-size:10px;padding:1px 7px;border-radius:5px;border:1px solid;letter-spacing:.04em;white-space:nowrap}
+.t-eclipse{color:var(--amber);border-color:rgba(255,177,92,.4);background:rgba(255,177,92,.1)}
+.t-conj{color:var(--cyan);border-color:rgba(79,209,255,.38);background:rgba(79,209,255,.1)}
+.t-align{color:var(--violet);border-color:rgba(167,139,250,.4);background:rgba(167,139,250,.12)}
+.t-planet{color:#7dd3fc;border-color:rgba(125,211,252,.35);background:rgba(125,211,252,.08)}
+.t-meteor{color:var(--green);border-color:rgba(82,224,164,.4);background:rgba(82,224,164,.1)}
+.t-moon{color:var(--moon);border-color:rgba(207,216,234,.28);background:rgba(207,216,234,.07)}
+.more{display:block;width:100%;margin-top:16px;padding:10px;border-radius:10px;
+  border:1px dashed rgba(120,170,255,.24);background:transparent;color:var(--dim);
+  font-family:inherit;font-size:12.5px;cursor:pointer}
+.more:hover{color:var(--txt);border-color:rgba(120,170,255,.45)}
+
+/* ---------- map ---------- */
+.mapwrap{position:relative;padding:10px 12px 4px}
+svg.map{display:block;width:100%;height:auto}
+.map .land{fill:#11203a;stroke:#1f3f63;stroke-width:.8}
+.map .grat{stroke:rgba(120,170,255,.10);stroke-width:.7;fill:none}
+.map .mlabel{fill:#3f5a7d;font-size:9px;font-family:var(--mono)}
+.map .pt{cursor:pointer}
+.map .pt circle{transition:.2s}
+.map .pt:hover circle{r:7}
+.map .eq{stroke:rgba(255,255,255,.13);stroke-dasharray:3 4}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:0 14px 12px;font-size:11.5px;color:var(--dim)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.tip{position:absolute;pointer-events:none;background:rgba(6,10,20,.96);border:1px solid rgba(120,170,255,.35);
+  border-radius:8px;padding:6px 9px;font-size:11.5px;line-height:1.45;white-space:nowrap;opacity:0;
+  transition:opacity .12s;z-index:5;box-shadow:0 10px 24px -10px #000}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:400;color:var(--dim2);font-size:10.5px;letter-spacing:.12em;
+  font-family:var(--mono);padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid rgba(120,170,255,.06);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:rgba(20,32,56,.45)}
+td.n{font-family:var(--mono);color:var(--txt)}
+td .mini{font-size:11px;color:var(--dim2)}
+.bar-inline{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:5px;overflow:hidden}
+.bar-inline i{display:block;height:100%}
+
+/* ---------- eclipse grid ---------- */
+.two{display:grid;grid-template-columns:1fr;gap:14px}
+
+/* ---------- zodiac strip ---------- */
+.zod{padding:6px 4px 0}
+.zod svg{display:block;width:100%;height:auto}
+.zl{font-size:10px;fill:#43597a;font-family:var(--mono)}
+.znm{font-size:10px;fill:#5d7597}
+.planet-lbl{font-size:10.5px;fill:#c2cfe4;font-family:var(--mono)}
+
+/* ---------- meteor cards ---------- */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.mc{padding:14px 16px}
+.mc .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mc .nm{font-size:15px}
+.mc .cd{font-family:var(--mono);font-size:11px;color:var(--dim2)}
+.zbar{height:6px;border-radius:3px;background:rgba(255,255,255,.07);margin:10px 0 8px;overflow:hidden}
+.zbar i{display:block;height:100%;background:linear-gradient(90deg,#2c8f6f,#52e0a4)}
+.mc dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:11.5px}
+.mc dt{color:var(--dim2)}
+.mc dd{margin:0;color:var(--dim);text-align:right}
+.mc .zhr{font-family:var(--mono);color:var(--green)}
+
+/* ---------- weather ---------- */
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:980px){.wgrid{grid-template-columns:1fr}}
+.chartbox{padding:14px 16px 10px}
+.chartbox .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.chartbox .hd .n{font-size:12.5px}
+.chartbox .hd .v{font-family:var(--mono);font-size:13px}
+canvas.chart{display:block;width:100%}
+.feed{padding:4px 0}
+.feed .it{display:flex;gap:10px;padding:9px 16px;border-bottom:1px solid rgba(120,170,255,.06);font-size:12px}
+.feed .it:last-child{border-bottom:0}
+.feed .tm{font-family:var(--mono);font-size:11px;color:var(--dim2);flex:0 0 auto}
+.feed .cd{font-family:var(--mono);font-size:10.5px;color:var(--amber);flex:0 0 78px}
+.empty{padding:22px;text-align:center;color:var(--dim2);font-size:12px}
+
+footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim2);font-size:11.5px;
+  display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between}
+footer .src{dim;line-height:1.7}
+footer code{font-family:var(--mono);color:var(--dim);background:rgba(120,170,255,.07);padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<header>
+  <div class="hd">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5.2" fill="#8fd7ff"/><ellipse cx="12" cy="12" rx="10.4" ry="4" stroke="#4fd1ff" stroke-width="1.1" transform="rotate(-22 12 12)"/><circle cx="20.4" cy="8.6" r="1.15" fill="#ffb15c"/></svg>
+      </div>
+      <div>
+        <h1>天文事件监控台<small>ASTRO WATCH · GLOBAL</small></h1>
+      </div>
+    </div>
+    <div class="chips" id="hchips"></div>
+    <div class="clock">
+      <div class="t mono" id="clkT">--:--:--</div>
+      <div class="d" id="clkD">—</div>
+    </div>
+  </div>
+  <nav><div class="nv" id="nv">
+    <a href="#overview" class="on">概览</a>
+    <a href="#timeline">天象时间线</a>
+    <a href="#eclipses">日月食</a>
+    <a href="#planets">行星</a>
+    <a href="#meteors">流星雨</a>
+    <a href="#weather">空间天气</a>
+    <a href="#impact">撞击监测</a>
+  </div></nav>
+</header>
+
+<div class="wrap">
+
+  <!-- ================= 概览 ================= -->
+  <section id="overview" style="padding-top:20px">
+    <div class="hero">
+      <div class="card next" id="nextCard"></div>
+      <div class="card">
+        <div class="gauge" id="riskBox"></div>
+        <div class="spx" id="spx"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 时间线 ================= -->
+  <section id="timeline">
+    <div class="shead"><h2>天象时间线</h2><span class="en">Event Timeline</span>
+      <span class="hint" id="tlHint"></span></div>
+    <div class="tools">
+      <button class="fbtn on" data-cat="all">全部</button>
+      <button class="fbtn" data-cat="eclipse">日月食</button>
+      <button class="fbtn" data-cat="planet">行星</button>
+      <button class="fbtn" data-cat="meteor">流星雨</button>
+      <button class="fbtn" data-cat="moon">月相</button>
+      <span class="sp"></span>
+      <input id="q" placeholder="搜索事件…">
+      <select id="rng">
+        <option value="90">未来 90 天</option>
+        <option value="365" selected>未来 1 年</option>
+        <option value="3650">未来 10 年</option>
+      </select>
+      <div class="tgl" id="tgl"><button class="on" data-tz="loc">本地</button><button data-tz="utc">UTC</button></div>
+    </div>
+    <div id="tlList"></div>
+    <button class="more" id="moreBtn" style="display:none">加载更多月份 ↓</button>
+  </section>
+
+  <!-- ================= 日月食 ================= -->
+  <section id="eclipses">
+    <div class="shead"><h2>全球日月食（未来 10 年）</h2><span class="en">Eclipses</span>
+      <span class="hint">点位 = 最大食发生地 · 悬停查看详情</span></div>
+    <div class="card">
+      <div class="mapwrap" id="eclMap"></div>
+      <div class="legend">
+        <span><i style="background:#ffb15c"></i>日食</span>
+        <span><i style="background:#a78bfa"></i>月食（全球可见，仅示意）</span>
+        <span class="dimc">等距圆柱投影 · 经纬网 30°</span>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <table><thead><tr><th>类型</th><th>峰值时刻 (UTC)</th><th>最大食点</th><th>食分</th><th>说明</th></tr></thead>
+      <tbody id="eclTable"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= 行星 ================= -->
+  <section id="planets">
+    <div class="shead"><h2>行星位置与连珠</h2><span class="en">Planetary Geometry</span>
+      <span class="hint" id="zodHint"></span></div>
+    <div class="card">
+      <div class="zod" id="zod"></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:14px" id="planetGrid">
+      <div class="card"><div class="pad" style="padding-bottom:8px"><b style="font-weight:500">行星连珠（多星聚束）</b>
+        <div class="dimc" style="font-size:11.5px;margin-top:2px">黄经跨度越小越"成串"；3 星以内为常见同天区现象</div></div>
+        <table><thead><tr><th>时间</th><th>事件</th><th>成员</th></tr></thead><tbody id="alignTable"></tbody></table>
+      </div>
+      <div class="card"><div class="pad" style="padding-bottom:8px"><b style="font-weight:500">冲日 / 大距 / 合</b>
+        <div class="dimc" style="font-size:11.5px;margin-top:2px">冲日 = 整夜可见最亮；大距 = 内行星最佳观测窗口</div></div>
+        <table><thead><tr><th>时间</th><th>事件</th><th>说明</th></tr></thead><tbody id="planetTable"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 流星雨 ================= -->
+  <section id="meteors">
+    <div class="shead"><h2>流星雨</h2><span class="en">Meteor Showers</span>
+      <span class="hint">ZHR = 理想天况下每小时天顶流量</span></div>
+    <div class="mgrid" id="meteorsBox"></div>
+  </section>
+
+  <!-- ================= 空间天气 ================= -->
+  <section id="weather">
+    <div class="shead"><h2>太阳活动与空间天气</h2><span class="en">Space Weather</span>
+      <span class="hint" id="swHint"></span></div>
+    <div class="wgrid">
+      <div class="card chartbox">
+        <div class="hd"><span class="n">地磁指数 Kp（过去 3 天 + 未来预报）</span><span class="v" id="kpV">—</span></div>
+        <canvas class="chart" id="cKp" height="176"></canvas>
+      </div>
+      <div class="card chartbox">
+        <div class="hd"><span class="n">X 射线通量 GOES（1–8 Å，24 小时）</span><span class="v" id="xrV">—</span></div>
+        <canvas class="chart" id="cXr" height="176"></canvas>
+      </div>
+      <div class="card chartbox">
+        <div class="hd"><span class="n">太阳风速度（km/s）</span><span class="v" id="wdV">—</span></div>
+        <canvas class="chart" id="cWd" height="150"></canvas>
+      </div>
+      <div class="card chartbox">
+        <div class="hd"><span class="n">行星际磁场 Bz（nT，负值 = 更易引发地磁暴）</span><span class="v" id="bzV">—</span></div>
+        <canvas class="chart" id="cBz" height="150"></canvas>
+      </div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:14px">
+      <div class="card">
+        <div class="pad" style="padding-bottom:4px"><b style="font-weight:500">NOAA 警报流</b>
+          <div class="dimc" style="font-size:11.5px;margin-top:2px">K 指数 / 太阳辐射风暴 / 地磁暴警报</div></div>
+        <div class="feed" id="alerts"></div>
+      </div>
+      <div class="card">
+        <div class="pad" style="padding-bottom:4px"><b style="font-weight:500">CME 与耀斑事件（NASA DONKI）</b>
+          <div class="dimc" style="font-size:11.5px;margin-top:2px">日冕物质抛射，速度 >700 km/s 通常值得关注</div></div>
+        <div class="feed" id="cmeBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 撞击 ================= -->
+  <section id="impact">
+    <div class="shead"><h2>撞击监测 · 火球与近地天体</h2><span class="en">Impact Watch</span>
+      <span class="hint" id="impHint"></span></div>
+    <div class="card">
+      <div class="mapwrap" id="fbMap"></div>
+      <div class="legend"><span><i style="background:#52e0a4"></i>火球（NASA 监测）</span>
+        <span class="dimc">大小 ∝ 释放能量 · 悬停查看</span></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:14px">
+      <div class="card">
+        <div class="pad" style="padding-bottom:4px"><b style="font-weight:500">近期大气层火球</b>
+          <div class="dimc" style="font-size:11.5px;margin-top:2px">亮度超过阈值、被卫星与次声台站记录到的撞击</div></div>
+        <table><thead><tr><th>时间 (UTC)</th><th>位置</th><th>能量</th><th>高度</th></tr></thead>
+        <tbody id="fbTable"></tbody></table>
+      </div>
+      <div class="card">
+        <div class="pad" style="padding-bottom:4px"><b style="font-weight:500">近地小行星掠近（60 天内 &lt; 0.05 AU）</b>
+          <div class="dimc" style="font-size:11.5px;margin-top:2px">LD = 地月距离；尺寸由绝对星等 H 估算</div></div>
+        <table><thead><tr><th>天体</th><th>最近时刻 (UTC)</th><th>距离</th><th>相对速度</th></tr></thead>
+        <tbody id="neoTable"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="src">
+      数据源：astronomy-engine 天文历算 · NOAA SWPC（Kp / GOES X 射线 / RTSW 太阳风）· NASA DONKI（CME / GST / SEP）· NASA JPL Fireball &amp; CAD<br>
+      地图底图：Natural Earth 110m（world-atlas）· 时区按浏览器本地时间换算
+    </div>
+    <div class="src" style="text-align:right">
+      生成于 <span class="mono" id="genAt"></span><br>
+      刷新：<code>python3 astro_monitor.py</code>
+    </div>
+  </footer>
+</div>
+
+<script>
+const D = __ASTRO_DATA__;
+const SW = D.space_weather || {};
+const CAT = {eclipse:['日月食','t-eclipse'], conj:['行星合','t-conj'], align:['连珠','t-align'],
+             planet:['行星','t-planet'], meteor:['流星雨','t-meteor'], moon:['月相','t-moon']};
+const ZOD = [['♈','白羊'],['♉','金牛'],['♊','双子'],['♋','巨蟹'],['♌','狮子'],['♍','处女'],
+             ['♎','天秤'],['♏','天蝎'],['♐','射手'],['♑','摩羯'],['♒','水瓶'],['♓','双鱼']];
+const state = {cat:'all', q:'', tz:'loc', rng:365, months:4};
+
+/* ---------- 时间工具 ---------- */
+const TZ = {loc: undefined, utc:'UTC'};
+function tzName(){ return state.tz==='utc' ? 'UTC' : (Intl.DateTimeFormat().resolvedOptions().timeZone||'local'); }
+function parts(iso){
+  const d = new Date(iso);
+  const f = new Intl.DateTimeFormat('zh-CN',{timeZone:TZ[state.tz],year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',weekday:'short',hour12:false});
+  const o={};
+  f.formatToParts(d).forEach(p=>{o[p.type]=p.value});
+  const f2 = new Intl.DateTimeFormat('en-CA',{timeZone:TZ[state.tz],year:'numeric',month:'2-digit'});
+  o.monthKey = f2.format(d);
+  return o;
+}
+function fmtMD(iso){const p=parts(iso);return p.month+'-'+p.day;}
+function fmtHM(iso){const p=parts(iso);return p.hour+':'+p.minute;}
+function fmtFull(iso){const p=parts(iso);return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} (${tzName()})`;}
+function fmtUTC(iso){const d=new Date(iso);
+  return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')
+   +' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
+function cdText(ms){
+  if(ms<=0) return '已发生';
+  const s=Math.floor(ms/1000), d=Math.floor(s/86400), h=Math.floor(s%86400/3600),
+        m=Math.floor(s%3600/60), ss=s%60;
+  if(d>0) return `${d}天 ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  if(h>0) return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+}
+const NOW = () => Date.now();
+const ts = iso => Date.parse(iso);
+
+/* ---------- 星空背景 ---------- */
+(function stars(){
+  const cv=document.getElementById('stars'), ctx=cv.getContext('2d');
+  function draw(){
+    const w=cv.width=innerWidth*devicePixelRatio, h=cv.height=innerHeight*devicePixelRatio;
+    ctx.clearRect(0,0,w,h);
+    for(let i=0;i<420;i++){
+      const x=Math.random()*w, y=Math.random()*h, r=Math.random()*1.3*devicePixelRatio+.2,
+            a=Math.random()*.7+.15;
+      ctx.beginPath(); ctx.arc(x,y,r,0,7);
+      ctx.fillStyle=`rgba(${200+Math.random()*55|0},${215+Math.random()*40|0},255,${a})`; ctx.fill();
+    }
+  }
+  draw(); addEventListener('resize',draw);
+})();
+
+/* ---------- 顶部状态 ---------- */
+function kpColor(k){ return k>=7?'#ff5d6c':k>=5?'#ffb15c':k>=4?'#ffd166':'#52e0a4'; }
+function flareColor(c){ if(!c)return '#52e0a4'; return c[0]==='X'?'#ff5d6c':c[0]==='M'?'#ffb15c':c[0]==='C'?'#ffd166':'#52e0a4'; }
+
+function renderHeader(){
+  const chips=[];
+  if(SW.kp_now!=null){
+    const k=SW.kp_now, cls=k>=5?'bad':k>=4?'warn':'';
+    chips.push(`<div class="chip ${cls}"><i></i><span class="lbl">Kp</span><b style="color:${kpColor(k)}">${k.toFixed(2)}</b><span class="lbl">${SW.kp_level||''}</span></div>`);
+  }
+  if(SW.xray_class){
+    chips.push(`<div class="chip"><i style="background:${flareColor(SW.xray_class)}"></i><span class="lbl">X射线</span><b style="color:${flareColor(SW.xray_class)}">${SW.xray_class}</b></div>`);
+  }
+  if(SW.wind_now){
+    chips.push(`<div class="chip"><i style="background:${SW.wind_now.speed>600?'#ffb15c':'#4fd1ff'}"></i><span class="lbl">太阳风</span><b>${SW.wind_now.speed.toFixed(0)}</b><span class="lbl">km/s</span></div>`);
+  }
+  if(SW.mag_now){
+    const bz=SW.mag_now.bz;
+    chips.push(`<div class="chip ${bz<-10?'bad':bz<-5?'warn':''}"><i></i><span class="lbl">Bz</span><b style="color:${bz<-5?'#ffb15c':'#dae3f4'}">${bz>0?'+':''}${bz.toFixed(1)}</b><span class="lbl">nT</span></div>`);
+  }
+  const g=new Date(D.generated_at);
+  chips.push(`<div class="chip"><i style="background:#7c8ba6"></i><span class="lbl">数据</span><b>${cdText(NOW()-g.getTime())}前</b></div>`);
+  document.getElementById('hchips').innerHTML=chips.join('');
+
+  const now=new Date();
+  const f=new Intl.DateTimeFormat('zh-CN',{timeZone:TZ[state.tz],hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  const f2=new Intl.DateTimeFormat('zh-CN',{timeZone:TZ[state.tz],year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  document.getElementById('clkT').textContent=f.format(now);
+  document.getElementById('clkD').textContent=f2.format(now)+' · '+tzName();
+}
+
+/* ---------- 概览 ---------- */
+function upcoming(limit){
+  const n=NOW();
+  return D.events.filter(e=>ts(e.date)>n-3600e3).slice(0,limit);
+}
+function renderHero(){
+  const list=D.events.filter(e=>ts(e.date)>NOW()-3600e3);
+  const major=list.find(e=>e.weight>=3)||list[0];
+  const box=document.getElementById('nextCard');
+  if(!major){ box.innerHTML='<div class="empty">无事件</div>'; return; }
+  const p=parts(major.date), meta=CAT[major.cat]||['事件','t-moon'];
+  box.innerHTML=`
+    <div class="kicker">NEXT MAJOR EVENT</div>
+    <div class="ttl">${major.title}</div>
+    <div class="sub"><span class="tag ${meta[1]}">${meta[0]}</span>
+      <span class="mono" style="margin-left:8px">${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.weekday}</span>
+      <span style="margin-left:6px">${major.detail||''}</span></div>
+    <div class="cd">
+      <div class="big mono" id="heroCd">--</div>
+      <div class="small">${state.tz==='utc'?'UTC':'本地时间'}倒计时 · 另有 ${list.length} 个事件在册</div>
+    </div>
+    <div class="up3" id="up3"></div>`;
+  const up=list.filter(e=>e!==major).slice(0,3);
+  document.getElementById('up3').innerHTML=up.map(e=>{
+    const q=parts(e.date);
+    return `<div class="row"><span class="dt">${q.month}-${q.day} ${q.hour}:${q.minute}</span>
+      <span class="nm">${e.title}</span><span class="rr">${cdText(ts(e.date)-NOW())}</span></div>`;
+  }).join('');
+  tickHero(major.date);
+}
+let heroIso=null;
+function tickHero(iso){ heroIso=iso||heroIso; const el=document.getElementById('heroCd'); if(el&&heroIso) el.textContent=cdText(ts(heroIso)-NOW()); }
+
+function renderRisk(){
+  const k=SW.kp_now||0, xr=SW.xray_now||0, pf=SW.proton_10mev||0;
+  // 0-5 等级
+  let lvl=0, why=[];
+  if(k>=4){lvl=Math.max(lvl,1);why.push('Kp≥4 活跃');}
+  if(k>=5){lvl=Math.max(lvl,2);why.push('地磁暴 G1');}
+  if(k>=6){lvl=Math.max(lvl,3);why.push('地磁暴 G2');}
+  if(k>=7){lvl=Math.max(lvl,4);why.push('地磁暴 G3+');}
+  if(xr>=1e-6){lvl=Math.max(lvl,1);why.push('C 级耀斑');}
+  if(xr>=1e-5){lvl=Math.max(lvl,2);why.push('M 级耀斑');}
+  if(xr>=1e-4){lvl=Math.max(lvl,4);why.push('X 级耀斑');}
+  if(pf>=10){lvl=Math.max(lvl,3);why.push('质子事件 S1+');}
+  const lab=['平静','轻度活跃','中等','强','严重','极端'][lvl];
+  const col=['#52e0a4','#8fe3b0','#ffd166','#ffb15c','#ff8a5c','#ff5d6c'][lvl];
+  document.getElementById('riskBox').innerHTML=`
+    <div class="risk"><span class="dot" style="background:${col};color:${col}"></span>
+      <span style="font-size:15px">空间天气风险 · ${lab}</span></div>
+    <div class="bar"><i style="width:${(lvl/5*100).toFixed(1)}%;background:linear-gradient(90deg,#52e0a4,#ffd166,#ff5d6c)"></i></div>
+    <div class="ticks"><span>0 平静</span><span>G1</span><span>G3</span><span>G5 极端</span></div>
+    <div class="dimc" style="font-size:11.5px;margin-top:8px">${why.length?why.join(' · '):'各项指标均在正常范围'}</div>`;
+
+  const cells=[
+    ['地磁 Kp', SW.kp_now!=null?SW.kp_now.toFixed(2):'—', '', SW.kp_level||''],
+    ['GOES X 射线', SW.xray_class||'—', '', SW.xray_24h_max?('24h 峰值 '+SW.xray_24h_max.class):''],
+    ['太阳风', SW.wind_now?SW.wind_now.speed.toFixed(0):'—', 'km/s', SW.wind_now?('密度 '+SW.wind_now.density+' p/cm³'):''],
+    ['质子 ≥10MeV', SW.proton_10mev!=null?SW.proton_10mev.toFixed(2):'—', 'pfu', SW.proton_10mev>=10?'已达 S1 阈值':'背景水平'],
+  ];
+  document.getElementById('spx').innerHTML=cells.map(c=>{
+    let col='#dae3f4';
+    if(c[0].includes('Kp')) col=kpColor(SW.kp_now||0);
+    if(c[0].includes('X 射线')) col=flareColor(SW.xray_class);
+    return `<div class="cell"><div class="lb">${c[0]}</div>
+      <div class="vl" style="color:${col}">${c[1]}<span class="un">${c[2]}</span></div>
+      <div class="tagline">${c[3]}</div></div>`;
+  }).join('');
+}
+
+/* ---------- 时间线 ---------- */
+function catMatch(e){
+  if(state.cat==='all') return true;
+  if(state.cat==='planet') return ['planet','conj','align'].includes(e.cat);
+  return e.cat===state.cat;
+}
+function renderTimeline(){
+  const n=NOW(), end=n+state.rng*86400e3;
+  const list=D.events.filter(e=>{
+    const t=ts(e.date);
+    if(t<n-3600e3||t>end) return false;
+    if(!catMatch(e)) return false;
+    if(state.q && !(e.title+e.detail).toLowerCase().includes(state.q.toLowerCase())) return false;
+    return true;
+  });
+  document.getElementById('tlHint').textContent=`${list.length} 个事件 · 显示 ${Math.min(state.months,999)} 个月`;
+  const groups={}; const order=[];
+  list.forEach(e=>{
+    const mk=parts(e.date).monthKey;
+    if(!groups[mk]){groups[mk]=[];order.push(mk);}
+    groups[mk].push(e);
+  });
+  const shown=order.slice(0,state.months);
+  const box=document.getElementById('tlList');
+  box.innerHTML=shown.map(mk=>{
+    const arr=groups[mk];
+    return `<div class="mhead"><span>${mk.replace('-',' / ')}</span><span class="cnt">${arr.length} 项</span></div>`+
+      arr.map(evHTML).join('');
+  }).join('') || '<div class="empty">该条件下没有事件</div>';
+  document.getElementById('moreBtn').style.display = order.length>state.months ? 'block':'none';
+  document.getElementById('moreBtn').textContent=`加载更多月份 ↓（还有 ${order.length-state.months} 个月）`;
+}
+function evHTML(e){
+  const p=parts(e.date), meta=CAT[e.cat]||['事件','t-moon'], t=ts(e.date), past=t<NOW();
+  const cd=past?'已发生':cdText(t-NOW());
+  return `<div class="ev ${e.weight>=3?'hot':''} ${past?'past':''}">
+    <div class="d"><b>${p.month}-${p.day}</b><span>${p.weekday||''}</span><em>${p.hour}:${p.minute}</em></div>
+    <div class="b"><div class="t">${e.title}<span class="tag ${meta[1]}">${meta[0]}</span></div>
+      <div class="s">${e.detail||''}</div></div>
+    <div class="r">${cd}</div></div>`;
+}
+
+/* ---------- 地图 ---------- */
+function mapSVG(points, opts){
+  const M=D.map; if(!M) return '<div class="empty">缺少地图数据</div>';
+  const W=M.w,H=M.h;
+  const grat=[];
+  for(let lon=-180;lon<=180;lon+=30) grat.push(`<line class="grat" x1="${(lon+180)/360*W}" y1="0" x2="${(lon+180)/360*W}" y2="${H}"/>`);
+  for(let lat=-60;lat<=60;lat+=30) grat.push(`<line class="grat" x1="0" y1="${(90-lat)/180*H}" x2="${W}" y2="${(90-lat)/180*H}"/>`);
+  const labels=[['-150','150°W'],['-90','90°W'],['-30','30°W'],['30','30°E'],['90','90°E'],['150','150°E']]
+    .map(([lon,txt])=>`<text class="mlabel" x="${(Number(lon)+180)/360*W+4}" y="${H-6}">${txt}</text>`).join('');
+  const pts=points.map(p=>{
+    const x=(p.lon+180)/360*W, y=(90-p.lat)/180*H;
+    const r=p.r||6, c=p.color||'#ffb15c';
+    return `<g class="pt" data-tip="${p.tip.replace(/"/g,'&quot;')}">
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${c}" fill-opacity=".28" stroke="${c}" stroke-width="1.4"/>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2" fill="${c}"/></g>`;
+  }).join('');
+  return `<svg class="map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    ${M.paths.map(d=>`<path class="land" d="${d}"/>`).join('')}
+    ${grat.join('')}<line class="eq" x1="0" y1="${H/2}" x2="${W}" y2="${H/2}"/>
+    ${labels}${pts}</svg>`;
+}
+function bindMapTip(el){
+  const tip=document.createElement('div'); tip.className='tip'; el.parentElement.appendChild(tip);
+  el.addEventListener('mousemove',ev=>{
+    const g=ev.target.closest('.pt'); if(!g){tip.style.opacity=0;return;}
+    tip.textContent=g.dataset.tip;
+    const r=el.parentElement.getBoundingClientRect();
+    tip.style.left=(ev.clientX-r.left+14)+'px'; tip.style.top=(ev.clientY-r.top+12)+'px';
+    tip.style.opacity=1;
+  });
+  el.addEventListener('mouseleave',()=>tip.style.opacity=0);
+}
+
+/* ---------- 日月食 ---------- */
+function renderEclipses(){
+  const ecl=D.events.filter(e=>e.cat==='eclipse');
+  const pts=ecl.filter(e=>e.lat!=null).map(e=>({
+    lat:e.lat, lon:e.lon, r:e.sub==='solar'?7:4,
+    color:e.sub==='solar'?'#ffb15c':'#a78bfa',
+    tip:`${e.title} · ${fmtUTC(e.date)} UTC · 食分 ${e.obscuration} · ${e.lat.toFixed(1)}°, ${e.lon.toFixed(1)}°`
+  }));
+  // 月食无地理点，用赤道附近虚拟点示意
+  ecl.filter(e=>e.sub==='lunar').forEach((e,i)=>{
+    pts.push({lat:-55+i*3, lon:-170+i*28, r:3.5, color:'#a78bfa',
+      tip:`${e.title} · ${fmtUTC(e.date)} UTC（月食全球夜半球可见，点位为示意）`});
+  });
+  const box=document.getElementById('eclMap');
+  box.innerHTML=mapSVG(pts);
+  bindMapTip(box.querySelector('svg'));
+
+  document.getElementById('eclTable').innerHTML=ecl.map(e=>{
+    const pos=e.lat!=null?`${Math.abs(e.lat).toFixed(1)}°${e.lat>=0?'N':'S'}, ${Math.abs(e.lon).toFixed(1)}°${e.lon>=0?'E':'W'}`:'—（全球夜半球）';
+    return `<tr><td><span class="tag ${e.sub==='solar'?'t-eclipse':'t-align'}">${e.title}</span></td>
+      <td class="n">${fmtUTC(e.date)}</td><td class="n">${pos}</td>
+      <td class="n">${e.kind==='半影月食'?'—':(e.obscuration!=null?e.obscuration.toFixed(2):'—')}</td>
+      <td class="mini">${e.detail||''}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- 行星 ---------- */
+function renderPlanets(){
+  const sky=D.sky_now||[];
+  const W=1000,H=150, BASE=104, x=lon=>lon/360*W;
+  let ticks='';
+  ZOD.forEach((z,i)=>{
+    const x0=x(i*30);
+    ticks+=`<line class="grat" x1="${x0}" y1="${BASE}" x2="${x0}" y2="${BASE+7}"/>`;
+    ticks+=`<text class="zl" x="${x0+5}" y="${BASE+20}">${z[0]} ${z[1]}</text>`;
+  });
+  const col={太阳:'#ffd166',月球:'#cfd8ea',水星:'#b9c6d8',金星:'#ffd9a0',火星:'#ff8a6b',木星:'#f0c987',土星:'#d9c37a',天王星:'#8fd7ff',海王星:'#7aa8ff'};
+  const lanes=[[],[],[]];
+  const marks=sky.slice().sort((a,b)=>a.lon-b.lon).map(s=>{
+    const dx=x(s.lon);
+    let lane=lanes.findIndex(l=>!l.length||Math.abs(l[l.length-1]-dx)>62);
+    if(lane<0) lane=lanes.findIndex(l=>Math.abs(l[l.length-1]-dx)>40);
+    if(lane<0) lane=lanes.map((l,i)=>i).reduce((a,b)=>lanes[a].length<=lanes[b].length?a:b);
+    lanes[lane].push(dx);
+    const y=[84,64,44][lane];
+    const anchor=dx>W-52?'end':(dx<52?'start':'middle');
+    const tx=anchor==='end'?dx-8:anchor==='start'?dx+8:dx;
+    return `<g><line x1="${dx}" y1="${BASE}" x2="${dx}" y2="${y+5}" stroke="${col[s.name]||'#8fa3bf'}" stroke-width="1" opacity=".5"/>
+      <circle cx="${dx}" cy="${y}" r="3.8" fill="${col[s.name]||'#8fa3bf'}"/>
+      <text class="planet-lbl" x="${tx}" y="${y-9}" text-anchor="${anchor}">${s.name}</text></g>`;
+  }).join('');
+  document.getElementById('zod').innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">
+    <rect x="0" y="${BASE-0.5}" width="${W}" height="1" fill="rgba(120,170,255,.28)"/>
+    ${ticks}${marks}</svg>`;
+  document.getElementById('zodHint').textContent='当前黄经分布 · 月球约 13°/天，水星约 1.4°/天';
+
+  const aligns=D.events.filter(e=>e.cat==='align').slice(0,10);
+  document.getElementById('alignTable').innerHTML=aligns.map(e=>{
+    const p=parts(e.date);
+    return `<tr><td class="n">${p.year}-${p.month}-${p.day}</td><td>${e.title}</td>
+      <td class="mini">${(e.planets||[]).join(' · ')}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="empty">3 年内无 3 星以上聚束</td></tr>';
+
+  const pl=D.events.filter(e=>e.cat==='planet').slice(0,12);
+  document.getElementById('planetTable').innerHTML=pl.map(e=>{
+    const p=parts(e.date);
+    return `<tr><td class="n">${p.year}-${p.month}-${p.day}</td><td>${e.title}</td>
+      <td class="mini">${e.detail||''}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- 流星雨 ---------- */
+function renderMeteors(){
+  const ms=D.events.filter(e=>e.cat==='meteor').sort((a,b)=>a.jd-b.jd);
+  const maxZ=Math.max(...ms.map(m=>m.zhr||1),1);
+  document.getElementById('meteorsBox').innerHTML=ms.map(m=>{
+    const p=parts(m.date), t=ts(m.date), cd=t>NOW()?cdText(t-NOW()):'已过';
+    const moonWarn=m.moon>60?'月光干扰较大':m.moon>30?'有一定月光':'暗夜条件好';
+    return `<div class="card mc">
+      <div class="top"><span class="nm">${m.title.replace('流星雨极大','')}</span>
+        <span class="cd">${p.month}-${p.day} ${p.hour}:${p.minute}</span></div>
+      <div class="zbar"><i style="width:${(m.zhr/maxZ*100).toFixed(0)}%"></i></div>
+      <dl><dt>ZHR</dt><dd class="zhr">${m.zhr}</dd>
+        <dt>倒计时</dt><dd>${cd}</dd>
+        <dt>峰值夜月光</dt><dd style="color:${m.moon>60?'#ffb15c':'#52e0a4'}">${m.moon}% · ${moonWarn}</dd>
+        <dt>说明</dt><dd class="mini">${(m.detail||'').split('·').slice(1).join('·').trim()}</dd></dl>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- 图表 ---------- */
+function prep(cv,h){
+  const dpr=devicePixelRatio||1, w=cv.clientWidth;
+  cv.width=w*dpr; cv.height=h*dpr; cv.style.height=h+'px';
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h); return {ctx,w,h};
+}
+function axis(ctx,w,h,rows,labels){
+  ctx.strokeStyle='rgba(120,170,255,.10)'; ctx.lineWidth=1;
+  ctx.font='9.5px "JetBrains Mono",monospace'; ctx.fillStyle='#4d5f7a';
+  rows.forEach(r=>{
+    const y=h-r.y;
+    ctx.beginPath(); ctx.moveTo(28,y); ctx.lineTo(w-6,y); ctx.stroke();
+    if(r.t){ctx.fillText(r.t,2,y+3);}
+  });
+  labels.forEach(l=>{ctx.fillText(l.t,28+l.x,h-4);});
+}
+function drawKp(){
+  const cv=document.getElementById('cKp'); const {ctx,w,h}=prep(cv,176);
+  const obs=(SW.kp_series||[]), fc=(SW.kp_forecast||[]);
+  const all=obs.map(d=>({t:d[0],v:d[1],f:false})).concat(fc.map(d=>({t:d[0],v:d[1],f:true})));
+  if(!all.length){ctx.fillStyle='#4d5f7a';ctx.fillText('暂无数据',40,h/2);return;}
+  const top=150, bot=18, ymax=9;
+  const bw=(w-34)/all.length;
+  axis(ctx,w,h,[{y:top,t:'9'},{y:top+(bot-top)*(1-5/9),t:'5'},{y:bot,t:'0'}],[]);
+  // G 级线
+  [5,7,9].forEach(g=>{
+    const y=top+(bot-top)*(1-g/ymax);
+    ctx.strokeStyle='rgba(255,177,92,.22)';ctx.setLineDash([3,4]);
+    ctx.beginPath();ctx.moveTo(28,y);ctx.lineTo(w-6,y);ctx.stroke();ctx.setLineDash([]);
+  });
+  all.forEach((d,i)=>{
+    const x=28+i*bw, y=top+(bot-top)*(1-d.v/ymax), bh=bot-y;
+    ctx.fillStyle=d.f?'rgba(79,209,255,.55)':kpColor(d.v);
+    ctx.globalAlpha=d.f?1:.92;
+    ctx.fillRect(x+bw*.14,y,Math.max(1.2,bw*.7),Math.max(2,bot-y));
+    ctx.globalAlpha=1;
+  });
+  // 现在分隔线
+  const idx=all.findIndex(d=>d.f);
+  if(idx>0){const x=28+idx*bw;ctx.strokeStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.moveTo(x,top-6);ctx.lineTo(x,bot);ctx.stroke();
+    ctx.fillStyle='#7c8ba6';ctx.font='9.5px "JetBrains Mono",monospace';ctx.fillText('现在',x+3,top-8);}
+  const last=all[all.length-1];
+  ctx.fillStyle='#4d5f7a';ctx.fillText(last.t.slice(5,10)+' →',28,h-4);
+  document.getElementById('kpV').textContent=(SW.kp_now!=null?SW.kp_now.toFixed(2):'—')+' · 预报峰值 '+(SW.kp_forecast_max!=null?SW.kp_forecast_max.toFixed(1):'—');
+  document.getElementById('kpV').style.color=kpColor(SW.kp_now||0);
+}
+function drawXray(){
+  const cv=document.getElementById('cXr'); const {ctx,w,h}=prep(cv,176);
+  const s=(SW.xray_series||[]); if(!s.length){ctx.fillStyle='#4d5f7a';ctx.fillText('暂无数据',40,h/2);return;}
+  const logs=s.map(d=>Math.log10(Math.max(1e-9,d[1])));
+  let lo=Math.floor(Math.min(...logs)*2)/2-0.3, hi=Math.ceil(Math.max(...logs)*2)/2+0.4;
+  lo=Math.max(-9,Math.min(lo,hi-1.2)); hi=Math.min(-3.2,Math.max(hi,lo+1.2));
+  const top=16,bot=150;
+  const yy=f=>{const lg=Math.log10(Math.max(1e-9,f)); return top+(bot-top)*(1-(lg-lo)/(hi-lo));};
+  const rows=[];
+  for(let p=-9;p<=-3;p++){ if(p>lo&&p<hi){
+    rows.push({y:top+(bot-top)*(1-(p-lo)/(hi-lo)), t:''});
+  }}
+  axis(ctx,w,h,rows,[]);
+  const CLS={'-8':'A','-7':'B','-6':'C','-5':'M','-4':'X'};
+  ctx.font='9.5px "JetBrains Mono",monospace';
+  Object.keys(CLS).forEach(k=>{
+    const y=top+(bot-top)*(1-(Number(k)-lo)/(hi-lo));
+    if(y>top+4&&y<bot-2){ctx.fillStyle='#4d5f7a';ctx.fillText(CLS[k],w-16,y-3);}
+  });
+  ctx.strokeStyle='rgba(255,93,108,.35)';ctx.setLineDash([3,4]);
+  [1e-4,1e-5].forEach(f=>{const y=yy(f);if(y>top&&y<bot){ctx.beginPath();ctx.moveTo(28,y);ctx.lineTo(w-6,y);ctx.stroke();}});
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  s.forEach((d,i)=>{const x=28+(w-34)*i/(s.length-1), y=yy(d[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.lineTo(w-6,bot);ctx.lineTo(28,bot);ctx.closePath();
+  const g=ctx.createLinearGradient(0,top,0,bot);
+  g.addColorStop(0,'rgba(255,177,92,.28)');g.addColorStop(1,'rgba(255,177,92,0)');
+  ctx.fillStyle=g;ctx.fill();
+  ctx.beginPath();
+  s.forEach((d,i)=>{const x=28+(w-34)*i/(s.length-1), y=yy(d[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.strokeStyle=flareColor(SW.xray_class);ctx.lineWidth=1.6;ctx.stroke();
+  ctx.fillStyle='#4d5f7a';ctx.font='9.5px "JetBrains Mono",monospace';
+  ctx.fillText('24h 前',28,h-2); ctx.fillText('现在',w-32,h-2);
+  document.getElementById('xrV').textContent=SW.xray_class||'—';
+  document.getElementById('xrV').style.color=flareColor(SW.xray_class);
+}
+function drawWind(){
+  const cv=document.getElementById('cWd'); const {ctx,w,h}=prep(cv,150);
+  const s=(SW.wind_series||[]); if(!s.length){ctx.fillStyle='#4d5f7a';ctx.fillText('暂无数据',40,h/2);return;}
+  const top=14,bot=128, lo=250, hi=850;
+  const yy=v=>top+(bot-top)*(1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo));
+  axis(ctx,w,h,[{y:top,t:'850'},{y:yy(600),t:'600'},{y:yy(400),t:'400'},{y:bot,t:'250'}],[]);
+  ctx.beginPath();
+  s.forEach((d,i)=>{const x=28+(w-34)*i/(s.length-1),y=yy(d[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.strokeStyle='#4fd1ff';ctx.lineWidth=1.6;ctx.stroke();
+  ctx.lineTo(w-6,bot);ctx.lineTo(28,bot);ctx.closePath();
+  const g=ctx.createLinearGradient(0,top,0,bot);g.addColorStop(0,'rgba(79,209,255,.22)');g.addColorStop(1,'rgba(79,209,255,0)');
+  ctx.fillStyle=g;ctx.fill();
+  document.getElementById('wdV').textContent=(SW.wind_now?SW.wind_now.speed.toFixed(0):'—')+' km/s';
+}
+function drawBz(){
+  const cv=document.getElementById('cBz'); const {ctx,w,h}=prep(cv,150);
+  const s=(SW.bz_series||[]); if(!s.length){ctx.fillStyle='#4d5f7a';ctx.fillText('暂无数据',40,h/2);return;}
+  const top=14,bot=128, mid=(top+bot)/2, lim=20;
+  const yy=v=>mid-(Math.min(lim,Math.max(-lim,v))/lim)*((bot-top)/2);
+  axis(ctx,w,h,[{y:top,t:'+20'},{y:mid,t:'0'},{y:bot,t:'-20'}],[]);
+  ctx.beginPath();
+  s.forEach((d,i)=>{const x=28+(w-34)*i/(s.length-1),y=yy(d[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.strokeStyle='#a78bfa';ctx.lineWidth=1.5;ctx.stroke();
+  document.getElementById('bzV').textContent=(SW.mag_now?(SW.mag_now.bz>0?'+':'')+SW.mag_now.bz.toFixed(1):'—')+' nT';
+  document.getElementById('bzV').style.color=(SW.mag_now&&SW.mag_now.bz<-5)?'#ffb15c':'#dae3f4';
+}
+function drawCharts(){ drawKp();drawXray();drawWind();drawBz(); }
+
+/* ---------- 空间天气列表 ---------- */
+function renderFeeds(){
+  const ACT={ALG:'地磁活动警报',WAR:'预警',ALT:'警报',WAT:'观察',SUM:'摘要',EXT:'延长',CAN:'取消'};
+  function alertText(a){
+    if(a.text) return a.text;
+    const k=(a.code||'').toUpperCase(), pre=k.slice(0,3), mid=k.slice(3,4);
+    let t=ACT[pre]||'空间天气消息';
+    if(k.includes('K')) t+=' · K 指数相关';
+    if(k.includes('EF')) t+=' · 高能电子通量';
+    if(k.includes('PF')||k.includes('P')) t+=' · 质子通量';
+    if(k.includes('A')) t+=' · 极光';
+    return t;
+  }
+  const al=(SW.alerts||[]).slice(0,12);
+  document.getElementById('alerts').innerHTML=al.length?al.map(a=>{
+    const hot=/ALERT|WARNING/.test(a.code||'')||/ALERT|WARNING/.test(a.text||'');
+    return `<div class="it"><span class="tm">${(a.time||'').slice(5)}</span>
+      <span class="cd">${a.code||''}</span>
+      <span style="color:${hot?'#ffcf9b':'#9fb0c8'}">${alertText(a)}</span></div>`;
+  }).join(''):'<div class="empty">近期无警报</div>';
+
+  const cme=(D.donki&&D.donki.cme)||[];
+  const gst=(D.donki&&D.donki.gst)||[];
+  let html=cme.slice().reverse().slice(0,8).map(c=>{
+    const fast=c.speed&&c.speed>700;
+    return `<div class="it"><span class="tm">${(c.time||'').slice(5,16)}</span>
+      <span class="cd" style="color:${fast?'#ff5d6c':'#7c8ba6'}">${c.speed?c.speed.toFixed(0)+' km/s':'—'}</span>
+      <span style="color:#9fb0c8">${c.source!=='—'?'源区 '+c.source+' · ':''}${(c.note||'').slice(0,90)}</span></div>`;
+  }).join('');
+  if(gst.length) html+=gst.slice(-3).reverse().map(g=>`<div class="it"><span class="tm">${(g.time||'').slice(5,16)}</span>
+    <span class="cd">GST</span><span style="color:#ffcf9b">地磁暴事件 · Kp 峰值 ${g.kp_max}</span></div>`).join('');
+  document.getElementById('cmeBox').innerHTML=html||'<div class="empty">近 10 天无记录到的 CME</div>';
+  document.getElementById('swHint').textContent=`NOAA 更新于 ${(SW.fetched_at||'').slice(11,16)} UTC`;
+}
+
+/* ---------- 撞击 ---------- */
+function renderImpact(){
+  const fb=(D.impact&&D.impact.fireballs)||[];
+  const pts=fb.filter(f=>f.lat!=null&&f.lon!=null).map(f=>{
+    const lon=f.lon_dir==='W'?-Math.abs(f.lon):f.lon, lat=f.lat_dir==='S'?-Math.abs(f.lat):f.lat;
+    const r=Math.min(14,3+Math.sqrt(f.energy||0));
+    return {lat,lon,r,color:'#52e0a4',
+      tip:`${f.date} UTC · ${f.impact_e?f.impact_e.toFixed(2):'—'} kt TNT · 高度 ${f.alt??'—'} km`};
+  });
+  const box=document.getElementById('fbMap');
+  box.innerHTML=mapSVG(pts.length?pts:[{lat:0,lon:0,r:0,color:'#52e0a4',tip:'暂无数据'}]);
+  bindMapTip(box.querySelector('svg'));
+
+  const maxE=Math.max(...fb.map(f=>f.energy||0),1);
+  document.getElementById('fbTable').innerHTML=fb.slice(0,12).map(f=>{
+    const lon=(f.lon_dir==='W'?'-':'')+(f.lon??''), lat=(f.lat_dir==='S'?'-':'')+(f.lat??'');
+    const unit=f.impact_e!=null?(f.impact_e>=1000?(f.impact_e/1000).toFixed(1)+' 千吨':f.impact_e.toFixed(2)+' 千吨'):'—';
+    return `<tr><td class="n">${f.date.replace(' ','\u00A0')}</td>
+      <td class="n">${lat}°, ${lon}°</td>
+      <td>${unit}<div class="bar-inline"><i style="width:${((f.energy||0)/maxE*100).toFixed(0)}%;background:#52e0a4"></i></div></td>
+      <td class="n">${f.alt??'—'} km</td></tr>`;
+  }).join('')||'<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+
+  const neos=(D.impact&&D.impact.neos)||[];
+  document.getElementById('neoTable').innerHTML=neos.map(n=>{
+    const close=n.dist_ld<3;
+    return `<tr><td class="n" style="color:${close?'#ffb15c':'#dae3f4'}">${n.des}</td>
+      <td class="n">${n.date.replace(/\s/,'\u00A0')}</td>
+      <td class="n">${n.dist_ld.toFixed(2)} LD<span class="mini"> · ${n.dist_au.toFixed(4)} AU</span></td>
+      <td class="n">${n.v_rel.toFixed(1)} km/s<span class="mini"> · ${n.size_m!=null?n.size_m+' m':'—'}</span></td></tr>`;
+  }).join('')||'<tr><td colspan="4" class="empty">暂无数据</td></tr>';
+
+  document.getElementById('impHint').textContent=`火球 ${fb.length} 例 · 近地天体 ${neos.length} 个 · 数据为监测记录，非预测`;
+}
+
+/* ---------- 事件绑定 ---------- */
+function bind(){
+  document.querySelectorAll('.fbtn').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); state.cat=b.dataset.cat; state.months=4; renderTimeline();
+  });
+  document.getElementById('q').oninput=e=>{state.q=e.target.value.trim();state.months=4;renderTimeline();};
+  document.getElementById('rng').onchange=e=>{state.rng=Number(e.target.value);state.months=4;renderTimeline();};
+  document.getElementById('moreBtn').onclick=()=>{state.months+=4;renderTimeline();};
+  document.querySelectorAll('#tgl button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#tgl button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); state.tz=b.dataset.tz;
+    renderHeader();renderHero();renderTimeline();renderEclipses();
+  });
+  // 导航高亮
+  const secs=[...document.querySelectorAll('section')];
+  const links=[...document.querySelectorAll('.nv a')];
+  const io=new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting){
+      links.forEach(l=>l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id));}});
+  },{rootMargin:'-90px 0px -70% 0px'});
+  secs.forEach(s=>io.observe(s));
+  let rt; addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{drawCharts();},200);});
+}
+
+/* ---------- 启动 ---------- */
+document.getElementById('genAt').textContent=(D.generated_at||'').replace('T',' ').replace('Z',' UTC');
+renderHeader(); renderHero(); renderRisk(); renderTimeline();
+renderEclipses(); renderPlanets(); renderMeteors(); renderFeeds(); renderImpact();
+bind();
+requestAnimationFrame(drawCharts);
+setInterval(()=>{renderHeader();tickHero();},1000);
+</script>
+</body>
+</html>

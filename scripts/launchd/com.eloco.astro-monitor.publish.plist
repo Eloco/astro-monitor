@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 每周一 12:10（本机时区）把仓库里最新快照发到豆包线上。
+     前提：这台机器有 lark-cli 的登录态，且仓库已 git pull 到最新（refresh workflow 的提交）。
+     安装：cp scripts/launchd/com.eloco.astro-monitor.publish.plist ~/Library/LaunchAgents/
+           launchctl load ~/Library/LaunchAgents/com.eloco.astro-monitor.publish.plist
+     卸载：launchctl unload ~/Library/LaunchAgents/com.eloco.astro-monitor.publish.plist
+     关机错过的任务会在下次开机/wake 后补跑一次。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.eloco.astro-monitor.publish</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/Doubao/chats/2026-12-17/new-chat-1" &amp;&amp; git pull --ff-only --quiet origin main &amp;&amp; ./scripts/publish_online.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>1</integer>
+    <key>Hour</key><integer>12</integer>
+    <key>Minute</key><integer>10</integer>
+  </dict>
+  <key>StandardOutPath</key><string>/tmp/astro-monitor-publish.log</string>
+  <key>StandardErrorPath</key><string>/tmp/astro-monitor-publish.err</string>
+  <key>RunAtLoad</key><false/>
+</dict>
+</plist>

@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全球天文地图 · GLOBAL ASTRO MAP</title>
+<style>
+:root{
+  --bg:#03060d; --panel:rgba(9,15,26,.86); --line:rgba(120,170,255,.16);
+  --txt:#dce5f5; --dim:#7d8ca7; --dim2:#55647e;
+  --cyan:#4fd1ff; --amber:#ffb15c; --violet:#a78bfa; --green:#52e0a4; --red:#ff5d6c;
+  --mono:ui-monospace,Menlo,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);overflow:hidden;
+  display:grid;grid-template-rows:54px 1fr}
+
+/* ---------- 顶栏 ---------- */
+header{display:flex;align-items:center;gap:20px;padding:0 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#060a14,#04070f);z-index:20}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.globe{width:28px;height:28px;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#3c6ea8,#0b1a2e 70%);
+  border:1px solid rgba(120,180,255,.4);position:relative}
+.globe::after{content:"";position:absolute;inset:0;border-radius:50%;
+  border:1px solid rgba(79,209,255,.35);transform:scaleY(.42)}
+.brand h1{margin:0;font-size:15px;font-weight:500;letter-spacing:.06em}
+.brand span{font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:var(--dim2);display:block}
+.stats{display:flex;gap:14px;flex:1;flex-wrap:wrap;font-size:11.5px}
+.stat{display:flex;gap:6px;align-items:baseline;font-family:var(--mono);font-size:12px}
+.stat b{font-weight:500;color:#fff}
+.stat i{color:var(--dim2);font-style:normal;font-size:10px;letter-spacing:.1em;font-family:var(--sans)}
+.acts{display:flex;gap:8px}
+button{font-family:inherit;color:var(--txt);background:rgba(20,32,54,.7);border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer;transition:.15s}
+button:hover{border-color:rgba(79,209,255,.45);background:rgba(30,50,80,.8)}
+button.on{background:rgba(79,209,255,.16);border-color:rgba(79,209,255,.5);color:#c9f0ff}
+
+/* ---------- 地图 ---------- */
+main{position:relative;overflow:hidden}
+#stage{position:absolute;inset:0;background:
+  radial-gradient(1200px 600px at 50% 0%,#0a1526,#03060d 70%)}
+svg#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+svg#map.drag{cursor:grabbing}
+.land{fill:#21456a;stroke:#5a8fc0;stroke-width:.9;vector-effect:non-scaling-stroke}
+.grat{stroke:rgba(120,170,255,.09);stroke-width:1;vector-effect:non-scaling-stroke;fill:none}
+.grat.main{stroke:rgba(120,170,255,.22)}
+.gt{fill:#3d5474;font-size:11px;font-family:var(--mono)}
+.night{fill:#020814;fill-opacity:.48;pointer-events:none}
+.term{fill:none;stroke:rgba(150,205,255,.55);stroke-width:1.2;vector-effect:non-scaling-stroke;pointer-events:none}
+.sunGlow{fill:url(#sunGrad);pointer-events:none}
+.sunDot{fill:#ffe9b0;stroke:#ffb15c;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.aurora{fill:#52e0a4;pointer-events:none;filter:drop-shadow(0 0 6px rgba(82,224,164,.45))}
+.ecl{fill:none;stroke-width:2.6;vector-effect:non-scaling-stroke;cursor:pointer;opacity:.9}
+.ecl:hover{stroke-width:4.4;opacity:1}
+.eclp{stroke-width:1;vector-effect:non-scaling-stroke;fill:none;opacity:.35;stroke-dasharray:2 4}
+.mk{cursor:pointer}
+.mk circle,.mk rect{vector-effect:non-scaling-stroke}
+.mk text{font-family:var(--mono);paint-order:stroke;stroke:#03060d;stroke-width:3px;stroke-linejoin:round}
+.lbl{fill:#c7d4e8;font-size:10.5px;pointer-events:none;user-select:none}
+.lbl.small{fill:#8b9cb8;font-size:9.5px}
+.lbl.hide{display:none}
+
+/* ---------- 侧栏 ---------- */
+aside{position:absolute;top:14px;right:14px;width:308px;z-index:15;display:flex;flex-direction:column;gap:10px;
+  max-height:calc(100% - 28px);overflow:auto;scrollbar-width:thin}
+.panel{background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 18px 40px -22px #000}
+.panel h3{margin:0;padding:11px 14px 8px;font-size:11px;letter-spacing:.16em;color:var(--dim2);
+  font-family:var(--mono);font-weight:400;display:flex;justify-content:space-between;align-items:center}
+.panel h3 em{font-style:normal;color:var(--dim2);letter-spacing:0}
+.pbody{padding:0 14px 12px}
+.lay{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px;cursor:pointer;user-select:none}
+.lay input{appearance:none;width:30px;height:16px;border-radius:9px;background:rgba(255,255,255,.1);
+  position:relative;cursor:pointer;transition:.18s;flex:0 0 auto;border:0}
+.lay input::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:#93a4bd;transition:.18s}
+.lay input:checked{background:rgba(79,209,255,.35)}
+.lay input:checked::after{left:16px;background:#c9f0ff}
+.lay .sw{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
+.lay .cnt{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--dim2)}
+
+.tinfo{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px}
+.tinfo dt{color:var(--dim2)}
+.tinfo dd{margin:0;text-align:right;font-family:var(--mono)}
+.slider{width:100%;margin:10px 0 4px;-webkit-appearance:none;height:4px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(120,170,255,.15),rgba(79,209,255,.5),rgba(120,170,255,.15));outline:none}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:#cbefff;border:2px solid #4fd1ff;cursor:pointer;box-shadow:0 0 10px rgba(79,209,255,.7)}
+.trow{display:flex;gap:6px;margin-top:8px}
+.trow button{flex:1;padding:5px 0;font-size:11.5px}
+
+#detail .empty{color:var(--dim2);font-size:12px;padding:6px 0 10px}
+#detail .tt{font-size:15px;margin-bottom:2px}
+#detail .dt{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+#detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font-size:12px}
+#detail dt{color:var(--dim2)}
+#detail dd{margin:0;text-align:right;font-family:var(--mono)}
+.badge{display:inline-block;font-size:10px;padding:1px 7px;border-radius:5px;border:1px solid;margin-left:6px}
+.b-total{color:#ffb15c;border-color:rgba(255,177,92,.5);background:rgba(255,177,92,.12)}
+.b-annular{color:#4fd1ff;border-color:rgba(79,209,255,.5);background:rgba(79,209,255,.12)}
+.b-hybrid{color:#a78bfa;border-color:rgba(167,139,250,.5);background:rgba(167,139,250,.12)}
+
+/* ---------- 底部 ---------- */
+.dock{position:absolute;left:14px;right:336px;bottom:14px;z-index:14;display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(9,15,26,.82);cursor:pointer;backdrop-filter:blur(8px);transition:.15s;white-space:nowrap}
+.chip:hover{border-color:rgba(79,209,255,.5);color:#c9f0ff}
+.chip b{font-family:var(--mono);font-weight:500;color:var(--amber);margin-right:5px}
+.hud{display:flex;gap:14px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim);
+  background:rgba(9,15,26,.8);border:1px solid var(--line);border-radius:9px;padding:6px 12px;
+  backdrop-filter:blur(8px);width:fit-content}
+.hud b{color:var(--txt);font-weight:500}
+.hud .sep{width:1px;height:12px;background:var(--line)}
+
+#tip{position:fixed;pointer-events:none;z-index:40;background:rgba(5,9,18,.96);border:1px solid rgba(120,170,255,.35);
+  border-radius:8px;padding:6px 9px;font-size:11.5px;line-height:1.45;white-space:nowrap;opacity:0;
+  transition:opacity .12s;box-shadow:0 12px 30px -12px #000}
+#tip .t{color:#fff}
+#tip .m{font-family:var(--mono);color:var(--dim);font-size:10.5px}
+
+.zoomctl{position:absolute;left:14px;top:14px;z-index:15;display:flex;flex-direction:column;gap:1px;
+  border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(9,15,26,.85);backdrop-filter:blur(8px)}
+.zoomctl button{border:0;border-radius:0;width:34px;height:32px;font-size:15px;background:transparent}
+.zoomctl button+button{border-top:1px solid var(--line)}
+@media(max-width:820px){
+  aside{width:auto;left:14px;right:14px;top:auto;bottom:120px;max-height:42%}
+  .dock{right:14px}
+  .brand span{display:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="globe"></div>
+    <div><h1>全球天文地图</h1><span>GLOBAL ASTRO MAP</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><i>UTC</i><b id="sUTC">--:--:--</b></div>
+    <div class="stat"><i>本地</i><b id="sLOC">--:--:--</b></div>
+    <div class="stat"><i>太阳直射点</i><b id="sSun">—</b></div>
+    <div class="stat"><i>地磁 Kp</i><b id="sKp">—</b></div>
+    <div class="stat"><i>在册事件</i><b id="sEv">—</b></div>
+  </div>
+  <div class="acts">
+    <button id="btnReset">复位</button>
+    <button id="btnNight">夜间模式</button>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <svg id="map" viewBox="0 0 2000 1000" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <radialGradient id="sunGrad">
+          <stop offset="0%" stop-color="#ffd27a" stop-opacity=".55"/>
+          <stop offset="45%" stop-color="#ffb15c" stop-opacity=".18"/>
+          <stop offset="100%" stop-color="#ffb15c" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6"/>
+        </filter>
+      </defs>
+      <g id="gLand"></g>
+      <g id="gGrat"></g>
+      <g id="gNight"></g>
+      <g id="gAurora"></g>
+      <g id="gEcl"></g>
+      <g id="gMark"></g>
+      <g id="gSun"></g>
+    </svg>
+  </div>
+
+  <div class="zoomctl">
+    <button id="zIn">+</button>
+    <button id="zOut">−</button>
+  </div>
+
+  <aside>
+    <div class="panel">
+      <h3>图层<em id="layHint"></em></h3>
+      <div class="pbody" id="layers"></div>
+    </div>
+    <div class="panel">
+      <h3>时间机器<em id="tOff">现在</em></h3>
+      <div class="pbody">
+        <input type="range" class="slider" id="tRange" min="-24" max="24" step="0.25" value="0">
+        <div class="trow">
+          <button id="tPlay">▶ 24h 演示</button>
+          <button id="tNow">回到现在</button>
+        </div>
+        <dl class="tinfo" style="margin-top:10px">
+          <dt>模拟时刻 (UTC)</dt><dd id="tUTC">—</dd>
+          <dt>太阳直射点</dt><dd id="tSub">—</dd>
+          <dt>格林尼治时角</dt><dd id="tGha">—</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="panel" id="detail">
+      <h3>详情<em></em></h3>
+      <div class="pbody"><div class="empty">点击地图上的食带、火球或台站查看详情</div></div>
+    </div>
+  </aside>
+
+  <div class="dock">
+    <div class="chips" id="chips"></div>
+    <div class="hud">
+      <span>指针 <b id="hPos">—</b></span><span class="sep"></span>
+      <span>投影 <b>等距圆柱</b></span><span class="sep"></span>
+      <span>缩放 <b id="hZoom">1.0×</b></span><span class="sep"></span>
+      <span>拖拽平移 · 滚轮缩放</span>
+    </div>
+  </div>
+</main>
+
+<div id="tip"></div>
+
+<script>
+const D = __MAP_DATA__;
+const SW = D.sw || {};
+const W = D.land.w, H = D.land.h;
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const RAD = Math.PI/180;
+
+/* ============ 投影 ============ */
+const px = lon => (lon + 180) / 360 * W;
+const py = lat => (90 - lat) / 180 * H;
+const lonOf = x => x / W * 360 - 180;
+const latOf = y => 90 - y / H * 180;
+
+/* ============ 视图（viewBox 平移缩放） ============ */
+let view = {x:0, y:0, w:W, h:H};
+const svg = $('map');
+function applyView(){
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const z = W / view.w;
+  $('hZoom').textContent = z.toFixed(1) + '×';
+  // 标记随缩放变大（屏幕尺寸基本恒定）
+  const k = Math.pow(z, -0.86);   // 反向缩放：屏幕上尺寸基本恒定
+  svg.querySelectorAll('.mk circle').forEach(c=>{
+    const base = Number(c.dataset.r || 4); c.setAttribute('r', (base*k).toFixed(2));
+  });
+  svg.querySelectorAll('.mk rect').forEach(r=>{
+    const base = Number(r.dataset.s || 4);
+    r.setAttribute('width', (base*k).toFixed(2)); r.setAttribute('height', (base*k).toFixed(2));
+    r.setAttribute('x', (Number(r.dataset.x) - base*k/2).toFixed(2));
+    r.setAttribute('y', (Number(r.dataset.y) - base*k/2).toFixed(2));
+  });
+  const showCity = z > 1.9, showObs = z > 1.5, showPeak = z > 1.25;
+  svg.querySelectorAll('.lbl-city').forEach(t=>t.classList.toggle('hide', !showCity));
+  svg.querySelectorAll('.lbl-obs').forEach(t=>t.classList.toggle('hide', !showObs));
+  svg.querySelectorAll('.lbl-peak').forEach(t=>t.classList.toggle('hide', !showPeak));
+  const pxPerUnit = (svg.clientWidth || W) / view.w;
+  svg.querySelectorAll('.lbl').forEach(t=>{
+    const base = t.classList.contains('lbl-small') ? 9.5 : 11;
+    t.style.fontSize = (base / pxPerUnit).toFixed(2) + 'px';
+  });
+}
+function zoomAt(cx, cy, factor){
+  const rect = svg.getBoundingClientRect();
+  const sx = (cx - rect.left) / rect.width, sy = (cy - rect.top) / rect.height;
+  const mx = view.x + sx*view.w, my = view.y + sy*view.h;
+  let w = Math.max(W/8, Math.min(W, view.w / factor));
+  const h = w / 2;
+  let x = mx - sx*w, y = my - sy*h;
+  x = Math.max(-w*0.08, Math.min(W - w*0.92, x));
+  y = Math.max(-h*0.08, Math.min(H - h*0.92, y));
+  view = {x, y, w, h};
+  applyView();
+}
+function flyTo(lat, lon, zoom){
+  const w = Math.max(W/10, W/zoom), h = w/2;
+  const tx = Math.max(0, Math.min(W-w, px(lon) - w/2));
+  const ty = Math.max(0, Math.min(H-h, py(lat) - h/2));
+  animateView({x:tx, y:ty, w, h});
+}
+let anim = null;
+function animateView(to, ms=620){
+  cancelAnimationFrame(anim);
+  const from = {...view}, t0 = performance.now();
+  const ease = t => t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+  (function step(now){
+    const p = Math.min(1, (now-t0)/ms), e = ease(p);
+    view = {x:from.x+(to.x-from.x)*e, y:from.y+(to.y-from.y)*e,
+            w:from.w+(to.w-from.w)*e, h:from.h+(to.h-from.h)*e};
+    applyView();
+    if(p<1) anim = requestAnimationFrame(step);
+  })(t0);
+}
+
+/* ============ 底图 ============ */
+(function drawLand(){
+  const g = $('gLand');
+  const frag = document.createDocumentFragment();
+  D.land.paths.forEach(d=>{
+    const p = document.createElementNS(NS,'path');
+    p.setAttribute('d', d); p.setAttribute('class','land');
+    frag.appendChild(p);
+  });
+  g.appendChild(frag);
+})();
+(function drawGrat(){
+  const g = $('gGrat'), frag = document.createDocumentFragment();
+  for(let lon=-180; lon<=180; lon+=30){
+    const l = document.createElementNS(NS,'line');
+    l.setAttribute('x1', px(lon)); l.setAttribute('x2', px(lon));
+    l.setAttribute('y1', 0); l.setAttribute('y2', H);
+    l.setAttribute('class', lon===0||Math.abs(lon)===180 ? 'grat main':'grat');
+    frag.appendChild(l);
+  }
+  for(let lat=-60; lat<=60; lat+=30){
+    const l = document.createElementNS(NS,'line');
+    l.setAttribute('y1', py(lat)); l.setAttribute('y2', py(lat));
+    l.setAttribute('x1', 0); l.setAttribute('x2', W);
+    l.setAttribute('class', lat===0 ? 'grat main':'grat');
+    frag.appendChild(l);
+  }
+  [[-180,'180°'],[0,'0°'],[180,'180°']].forEach(([lon,t])=>{
+    const x = document.createElementNS(NS,'text');
+    x.setAttribute('x', Math.min(W-40, Math.max(4, px(lon)+6))); x.setAttribute('y', 16);
+    x.setAttribute('class','gt'); x.textContent = t; frag.appendChild(x);
+  });
+  [[0,'赤道'],[60,'60°N'],[-60,'60°S']].forEach(([lat,t])=>{
+    const x = document.createElementNS(NS,'text');
+    x.setAttribute('x', 6); x.setAttribute('y', py(lat)-4);
+    x.setAttribute('class','gt'); x.textContent = t; frag.appendChild(x);
+  });
+  g.appendChild(frag);
+})();
+
+/* ============ 太阳位置（NOAA 近似） ============ */
+function solar(date){
+  const jd = date.getTime()/86400000 + 2440587.5;
+  const T = (jd - 2451545) / 36525;
+  const L0 = (280.46646 + T*(36000.76983 + 0.0003032*T)) % 360;
+  const M = 357.52911 + T*(35999.05029 - 0.0001537*T);
+  const e = 0.016708634 - T*(0.000042037 + 0.0000001267*T);
+  const C = Math.sin(M*RAD)*(1.914602 - T*(0.004817+0.000014*T))
+          + Math.sin(2*M*RAD)*(0.019993-0.000101*T) + Math.sin(3*M*RAD)*0.000289;
+  const lambda = L0 + C - 0.00569 - 0.00478*Math.sin((125.04-1934.136*T)*RAD);
+  const eps0 = 23 + (26 + (21.448 - T*(46.815 + T*(0.00059 - T*0.001813)))/60)/60;
+  const eps = eps0 + 0.00256*Math.cos((125.04-1934.136*T)*RAD);
+  const dec = Math.asin(Math.sin(eps*RAD)*Math.sin(lambda*RAD))/RAD;
+  const y = Math.pow(Math.tan(eps/2*RAD),2);
+  const eq = 4/RAD*(y*Math.sin(2*L0*RAD) - 2*e*Math.sin(M*RAD)
+           + 4*e*y*Math.sin(M*RAD)*Math.cos(2*L0*RAD)
+           - 0.5*y*y*Math.sin(4*L0*RAD) - 1.25*e*e*Math.sin(2*M*RAD));
+  const utcMin = date.getUTCHours()*60 + date.getUTCMinutes() + date.getUTCSeconds()/60;
+  let subLon = 180 - (utcMin + eq)/4;
+  subLon = ((subLon + 540) % 360) - 180;
+  return {dec, eq, subLon};
+}
+
+/* ============ 昼夜线 ============ */
+function renderNight(date){
+  const {dec, subLon} = solar(date);
+  let d = Math.max(-65, Math.min(65, dec));     // 度；接近±90°时公式奇点，限制在极圈内
+  const pts = [];
+  for(let lon=-180; lon<=180; lon+=2){
+    const Hh = (lon - subLon)*RAD;
+    let lat = Math.atan(-Math.cos(Hh)/Math.tan(d*RAD))/RAD;
+    lat = Math.max(-89.9, Math.min(89.9, lat));
+    pts.push([px(lon), py(lat)]);
+  }
+  const southDark = d > 0; // 太阳在北半球 → 南极圈内极夜
+  const closeY = southDark ? H : 0;
+  let path = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for(let i=1;i<pts.length;i++) path += `L${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+  path += `L${W},${closeY}L0,${closeY}Z`;
+  let line = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for(let i=1;i<pts.length;i++) line += `L${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+
+  $('gNight').innerHTML = `<path class="night" d="${path}"/><path class="term" d="${line}"/>`;
+
+  const sx = px(subLon), sy = py(dec), r = 190;
+  $('gSun').innerHTML = `
+    <circle class="sunGlow" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r}"/>
+    <circle class="sunDot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5"/>
+    <text class="lbl" x="${(sx+9).toFixed(1)}" y="${(sy-7).toFixed(1)}" style="fill:#ffd9a0">☀ 直射点</text>`;
+
+  return {dec, subLon};
+}
+
+/* ============ 极光带 ============ */
+function renderAurora(kp){
+  const g = $('gAurora');
+  if(kp==null){ g.innerHTML=''; return; }
+  const center = 67 - 2.6*kp;          // 磁纬带的近似位置
+  const op = kp>=7?.34:kp>=5?.26:kp>=4?.18:.11;
+  const mk = (sign, ph)=>{
+    let top='', bot='';
+    for(let lon=-180; lon<=180; lon+=3){
+      const base = sign*(center + 3.4*Math.cos((lon+ph)*RAD));
+      top += `${top?'L':'M'}${px(lon).toFixed(1)},${py(Math.max(-89,Math.min(89,base+2.4))).toFixed(1)}`;
+      bot = `L${px(lon).toFixed(1)},${py(Math.max(-89,Math.min(89,base-2.4))).toFixed(1)}` + bot;
+    }
+    return `<path class="aurora" d="${top}${bot}Z" opacity="${op}"/>`;
+  };
+  const bands = mk(1,72) + mk(-1,108);
+  g.innerHTML = bands;
+}
+
+/* ============ 日食食带 ============ */
+const KINDCOLOR = {total:'#ffb15c', annular:'#4fd1ff', hybrid:'#a78bfa'};
+function renderEclipses(){
+  const g = $('gEcl');
+  let out = '';
+  D.eclipses.forEach((e, i)=>{
+    const color = KINDCOLOR[e.kindKey] || '#ffb15c';
+    if(e.path && e.path.length){
+      let d = '', open = false, lastX = null;
+      e.path.forEach(p=>{
+        if(!p){ open = false; return; }
+        const X = px(p[1]), Y = py(p[0]);
+        if(open && lastX !== null && Math.abs(X - lastX) > 300) open = false;
+        d += `${open ? 'L' : 'M'}${X.toFixed(1)},${Y.toFixed(1)}`;
+        open = true; lastX = X;
+      });
+      // 光晕 + 主线
+      out += `<path class="ecl" data-i="${i}" d="${d}" stroke="${color}"/>`;
+    }
+    const [la, lo] = e.peak;
+    out += `<g class="mk" data-type="ecl" data-i="${i}">
+      <circle cx="${px(lo).toFixed(1)}" cy="${py(la).toFixed(1)}" r="6" data-r="6"
+        fill="none" stroke="${color}" stroke-width="1.6"/>
+      <circle cx="${px(lo).toFixed(1)}" cy="${py(la).toFixed(1)}" r="2" data-r="2" fill="${color}"/>
+      <text class="lbl lbl-peak" x="${(px(lo)+9).toFixed(1)}" y="${(py(la)+4).toFixed(1)}"
+        style="fill:${color}">${e.date.slice(0,10)} ${e.title}</text></g>`;
+  });
+  g.innerHTML = out;
+}
+
+/* ============ 火球 / 台站 / 城市 ============ */
+function renderMarkers(){
+  const g = $('gMark');
+  let out = '';
+  const maxE = Math.max(...D.fireballs.map(f=>f.energy||0), 1);
+  D.fireballs.forEach((f, i)=>{
+    const r = 3 + Math.sqrt((f.energy||0)/maxE)*9;
+    out += `<g class="mk" data-type="fb" data-i="${i}">
+      <circle cx="${px(f.lon).toFixed(1)}" cy="${py(f.lat).toFixed(1)}" r="${r.toFixed(1)}" data-r="${r.toFixed(1)}"
+        fill="#52e0a4" fill-opacity=".22" stroke="#52e0a4" stroke-width="1.4"/></g>`;
+  });
+  D.obs.forEach((o, i)=>{
+    out += `<g class="mk" data-type="obs" data-i="${i}">
+      <rect data-x="${px(o.lon).toFixed(1)}" data-y="${py(o.lat).toFixed(1)}" data-s="4.6"
+        x="${px(o.lon)-2.3}" y="${py(o.lat)-2.3}" width="4.6" height="4.6"
+        fill="#a78bfa" fill-opacity=".85" stroke="#03060d" stroke-width=".8"/>
+      <text class="lbl lbl-obs hide" x="${(px(o.lon)+7).toFixed(1)}" y="${(py(o.lat)+3.5).toFixed(1)}"
+        style="fill:#b9a6f5">${o.n.split(' ')[0]}</text></g>`;
+  });
+  D.cities.forEach((c, i)=>{
+    out += `<g class="mk" data-type="city" data-i="${i}">
+      <circle cx="${px(c.lon).toFixed(1)}" cy="${py(c.lat).toFixed(1)}" r="2.6" data-r="2.6"
+        fill="#8ea3c0" fill-opacity=".7"/>
+      <text class="lbl lbl-city hide" x="${(px(c.lon)+6).toFixed(1)}" y="${(py(c.lat)+3.5).toFixed(1)}"
+        style="fill:#7f93b0">${c.n}</text></g>`;
+  });
+  g.innerHTML = out;
+}
+
+/* ============ 交互提示 ============ */
+const tip = $('tip');
+function showTip(html, ev){
+  tip.innerHTML = html; tip.style.opacity = 1;
+  tip.style.left = Math.min(innerWidth-260, ev.clientX+14)+'px';
+  tip.style.top = (ev.clientY+14)+'px';
+}
+const hideTip = ()=> tip.style.opacity = 0;
+
+/* ============ 详情面板 ============ */
+function showDetail(html){
+  $('detail').innerHTML = `<h3>详情<em></em></h3><div class="pbody">${html}</div>`;
+}
+function detailEclipse(i){
+  const e = D.eclipses[i];
+  const w = e.path.length ? `${e.path.filter(Boolean).length} 个轨迹采样点` : '无食带中心线';
+  showDetail(`<div class="tt">${e.title}</div>
+    <div class="dt">${e.date.replace('T',' ').replace('Z',' UTC')}</div>
+    <dl><dt>食甚位置</dt><dd>${e.peak[0].toFixed(2)}°, ${e.peak[1].toFixed(2)}°</dd>
+      <dt>食分</dt><dd>${e.obsc != null ? e.obsc.toFixed(2) : '—'}</dd>
+      <dt>食带宽度</dt><dd>${e.width_km ? '≈ ' + e.width_km + ' km' : '—'}</dd>
+      <dt>中心线</dt><dd>${w}</dd></dl>
+    <div style="margin-top:10px"><button onclick="flyTo(${e.peak[0]},${e.peak[1]},4.2)">定位食甚点</button></div>`);
+}
+
+/* ============ 时间机器 ============ */
+let offsetH = 0, playing = false, playTimer = null;
+function simTime(){ return new Date(Date.now() + offsetH*3600e3); }
+function fmtUTC(d){
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+function tickTime(){
+  const d = simTime();
+  const {dec, subLon, eq} = renderNight(d);
+  $('sUTC').textContent = fmtUTC(d).slice(11) ;
+  $('sLOC').textContent = new Date(d).toLocaleTimeString('zh-CN',{hour12:false});
+  $('sSun').textContent = `${dec.toFixed(1)}° ${subLon>=0?'E':'W'}${Math.abs(subLon).toFixed(1)}°`;
+  $('tUTC').textContent = fmtUTC(d);
+  $('tSub').textContent = `${dec.toFixed(2)}°, ${subLon.toFixed(2)}°`;
+  $('tGha').textContent = `${((subLon+180)).toFixed(1)}°`;
+  $('tOff').textContent = offsetH===0 ? '现在' : (offsetH>0?'+':'') + offsetH.toFixed(1) + ' h';
+}
+
+/* ============ 图层开关 ============ */
+const LAYERS = [
+  {k:'night', n:'昼夜分界线', c:'#ffb15c', on:true},
+  {k:'aurora', n:'极光带（按 Kp 推测）', c:'#52e0a4', on:true},
+  {k:'ecl', n:'日食食带', c:'#ffb15c', on:true, cnt:D.eclipses.length},
+  {k:'fb', n:'大气层火球', c:'#52e0a4', on:true, cnt:D.fireballs.length},
+  {k:'obs', n:'观测台站', c:'#a78bfa', on:true, cnt:D.obs.length},
+  {k:'city', n:'城市', c:'#8ea3c0', on:false, cnt:D.cities.length},
+  {k:'grat', n:'经纬网', c:'#3d5474', on:true},
+];
+const state = Object.fromEntries(LAYERS.map(l=>[l.k, l.on]));
+function renderLayers(){
+  $('layers').innerHTML = LAYERS.map(l=>`
+    <label class="lay"><input type="checkbox" data-k="${l.k}" ${state[l.k]?'checked':''}>
+      <span class="sw" style="background:${l.c}"></span><span>${l.n}</span>
+      <span class="cnt">${l.cnt!=null?l.cnt:''}</span></label>`).join('');
+  $('layers').querySelectorAll('input').forEach(inp=>{
+    inp.onchange = ()=>{ state[inp.dataset.k] = inp.checked; applyLayers(); };
+  });
+}
+function applyLayers(){
+  $('gNight').style.display = state.night ? '' : 'none';
+  $('gGrat').style.display = state.grat ? '' : 'none';
+  $('gAurora').style.display = state.aurora ? '' : 'none';
+  $('gEcl').style.display = state.ecl ? '' : 'none';
+  const fb = [...document.querySelectorAll('[data-type="fb"]')];
+  const obs = [...document.querySelectorAll('[data-type="obs"]')];
+  const city = [...document.querySelectorAll('[data-type="city"]')];
+  fb.forEach(n=>n.style.display = state.fb?'':'none');
+  obs.forEach(n=>n.style.display = state.obs?'':'none');
+  city.forEach(n=>n.style.display = state.city?'':'none');
+  const cnt = LAYERS.filter(l=>state[l.k]).length;
+  $('layHint').textContent = cnt + ' / ' + LAYERS.length;
+}
+
+/* ============ 事件绑定 ============ */
+svg.addEventListener('pointerdown', ev=>{
+  if(ev.button!==0) return;
+  svg.classList.add('drag');
+  const rect = svg.getBoundingClientRect();
+  const start = {x:ev.clientX, y:ev.clientY, vx:view.x, vy:view.y};
+  let moved = 0;
+  const move = e=>{
+    const dx = (e.clientX-start.x)/rect.width*view.w;
+    const dy = (e.clientY-start.y)/rect.height*view.h;
+    moved = Math.max(moved, Math.abs(e.clientX-start.x)+Math.abs(e.clientY-start.y));
+    view.x = Math.max(-view.w*0.1, Math.min(W-view.w*0.9, start.vx - dx));
+    view.y = Math.max(-view.h*0.1, Math.min(H-view.h*0.9, start.vy - dy));
+    applyView();
+  };
+  const up = e=>{
+    svg.classList.remove('drag');
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if(moved < 4) pick(e);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+});
+svg.addEventListener('wheel', ev=>{
+  ev.preventDefault();
+  zoomAt(ev.clientX, ev.clientY, ev.deltaY < 0 ? 1.22 : 1/1.22);
+}, {passive:false});
+svg.addEventListener('pointermove', ev=>{
+  const rect = svg.getBoundingClientRect();
+  const x = view.x + (ev.clientX-rect.left)/rect.width*view.w;
+  const y = view.y + (ev.clientY-rect.top)/rect.height*view.h;
+  const la = latOf(y), lo = lonOf(x);
+  if(la>-90&&la<90) $('hPos').textContent =
+    `${Math.abs(la).toFixed(2)}°${la>=0?'N':'S'} ${Math.abs(lo).toFixed(2)}°${lo>=0?'E':'W'}`;
+
+  const t = ev.target.closest('[data-type]');
+  if(!t || !svg.contains(t)){ hideTip(); return; }
+  const type = t.dataset.type, i = Number(t.dataset.i);
+  if(type==='ecl'){
+    const e = D.eclipses[i];
+    showTip(`<div class="t">${e.title}</div><div class="m">${e.date.slice(0,10)} · 食甚 ${e.peak[0].toFixed(1)}°, ${e.peak[1].toFixed(1)}°</div>`, ev);
+  } else if(type==='fb'){
+    const f = D.fireballs[i];
+    showTip(`<div class="t">火球 ${f.date}</div><div class="m">${f.impact_e?f.impact_e.toFixed(2)+' kt TNT · ':''}高度 ${f.alt??'—'} km</div>`, ev);
+  } else if(type==='obs'){
+    showTip(`<div class="t">${D.obs[i].n}</div><div class="m">${D.obs[i].d}</div>`, ev);
+  } else {
+    showTip(`<div class="t">${D.cities[i].n}</div><div class="m">${D.cities[i].lat.toFixed(2)}°, ${D.cities[i].lon.toFixed(2)}°</div>`, ev);
+  }
+});
+
+function pick(ev){
+  const t = ev.target.closest('[data-type]');
+  if(!t) return;
+  const type = t.dataset.type, i = Number(t.dataset.i);
+  if(type==='ecl'){ detailEclipse(i); flyTo(D.eclipses[i].peak[0], D.eclipses[i].peak[1], 3); }
+  if(type==='fb'){
+    const f = D.fireballs[i];
+    showDetail(`<div class="tt">大气层火球</div><div class="dt">${f.date} UTC</div>
+      <dl><dt>坐标</dt><dd>${f.lat.toFixed(2)}°, ${f.lon.toFixed(2)}°</dd>
+        <dt>高度</dt><dd>${f.alt??'—'} km</dd>
+        <dt>释放能量</dt><dd>${f.impact_e?f.impact_e.toFixed(2)+' kt':(f.energy??'—')}</dd>
+        <dt>速度</dt><dd>${f.vel?f.vel+' km/s':'—'}</dd></dl>
+      <div style="margin-top:10px"><button onclick="flyTo(${f.lat},${f.lon},4)">定位</button></div>`);
+    flyTo(f.lat, f.lon, 5);
+  }
+  if(type==='obs'){
+    const o = D.obs[i];
+    showDetail(`<div class="tt">${o.n}</div><div class="dt">${o.d}</div>
+      <dl><dt>坐标</dt><dd>${o.lat.toFixed(2)}°, ${o.lon.toFixed(2)}°</dd></dl>
+      <div style="margin-top:10px"><button onclick="flyTo(${o.lat},${o.lon},6)">定位</button></div>`);
+    flyTo(o.lat, o.lon, 4);
+  }
+  if(type==='city'){
+    const c = D.cities[i];
+    showDetail(`<div class="tt">${c.n}</div>
+      <dl><dt>坐标</dt><dd>${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°</dd></dl>`);
+    flyTo(c.lat, c.lon, 4);
+  }
+}
+
+$('tRange').oninput = e=>{
+  offsetH = Number(e.target.value);
+  tickTime();
+};
+$('tNow').onclick = ()=>{ stopPlay(); offsetH=0; $('tRange').value=0; tickTime(); };
+$('tPlay').onclick = ()=>{ playing ? stopPlay() : startPlay(); };
+function startPlay(){
+  playing = true; $('tPlay').textContent = '⏸ 暂停'; $('tPlay').classList.add('on');
+  offsetH = -12; $('tRange').value = -12;
+  playTimer = setInterval(()=>{
+    offsetH += 0.5;
+    if(offsetH > 12){ offsetH = -12; }
+    $('tRange').value = offsetH;
+    tickTime();
+  }, 100);
+}
+function stopPlay(){
+  playing = false; clearInterval(playTimer);
+  $('tPlay').textContent = '▶ 24h 演示'; $('tPlay').classList.remove('on');
+}
+$('btnReset').onclick = ()=>{ stopPlay(); offsetH=0; $('tRange').value=0; view={x:0,y:0,w:W,h:H}; applyView(); tickTime(); };
+let nightUI = false;
+$('btnNight').onclick = ()=>{
+  nightUI = !nightUI;
+  $('btnNight').classList.toggle('on', nightUI);
+  document.body.style.filter = nightUI ? 'brightness(.82) saturate(.9)' : '';
+};
+$('zIn').onclick = ()=> zoomAt(innerWidth/2, innerHeight/2, 1.4);
+$('zOut').onclick = ()=> zoomAt(innerWidth/2, innerHeight/2, 1/1.4);
+
+/* ============ 启动 ============ */
+(function boot(){
+  // 统计
+  $('sKp').textContent = SW.kp != null ? SW.kp.toFixed(2) + ' ' + (SW.level||'') : '—';
+  $('sEv').textContent = D.counts ? D.counts.events : '—';
+  $('sKp').style.color = SW.kp>=5 ? '#ffb15c' : (SW.kp>=4?'#ffd166':'#52e0a4');
+
+  renderEclipses();
+  renderMarkers();
+  renderAurora(SW.kp);
+  renderLayers();
+  applyLayers();
+  applyView();
+  tickTime();
+
+  // 日食快捷 chips
+  $('chips').innerHTML = D.eclipses.map((e,i)=>{
+    const c = KINDCOLOR[e.kindKey]||'#ffb15c';
+    return `<div class="chip" data-i="${i}"><b style="color:${c}">${e.date.slice(0,10)}</b>${e.title}</div>`;
+  }).join('');
+  $('chips').querySelectorAll('.chip').forEach(ch=>{
+    ch.onclick = ()=>{
+      const i = Number(ch.dataset.i), e = D.eclipses[i];
+      detailEclipse(i); flyTo(e.peak[0], e.peak[1], 4.5);
+    };
+  });
+
+  setInterval(()=>{ if(offsetH===0) tickTime(); }, 1000);
+  addEventListener('resize', ()=>applyView());
+
+  // 首屏：如果有即将发生的日食，定位到它
+  if(D.eclipses.length){ /* 默认保持全球视野 */ }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+{
+ "_comment": "数据源登记表。grade 为判真级别：official=一手官方接口 / mirror=官方镜像或 CDN / secondhand=二手转述。status_note 记录已知的坑。",
+ "sources": [
+  {
+   "id": "s01",
+   "name": "NOAA SWPC 行星 Kp 指数",
+   "url": "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json",
+   "purpose": "地磁活动等级、极光带估算输入",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "纯 JSON，无需鉴权；3 小时一格，滞后约 1 小时"
+  },
+  {
+   "id": "s02",
+   "name": "NOAA SWPC Kp 预报",
+   "url": "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json",
+   "purpose": "未来 3 天 Kp 预测",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "预测值，非观测"
+  },
+  {
+   "id": "s03",
+   "name": "NOAA SWPC GOES X 射线通量",
+   "url": "https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json",
+   "purpose": "太阳耀斑等级（A/B/C/M/X）",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "1 分钟精度，取 0.1-0.8nm 通道"
+  },
+  {
+   "id": "s04",
+   "name": "NOAA SWPC 太阳风",
+   "url": "https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json",
+   "purpose": "太阳风速度、密度",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "DSCOVR/ACE 实时流，字段含 null 需过滤"
+  },
+  {
+   "id": "s05",
+   "name": "NOAA SWPC 行星际磁场",
+   "url": "https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json",
+   "purpose": "Bz 分量（南向 Bz 是地磁暴前兆）",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": ""
+  },
+  {
+   "id": "s06",
+   "name": "NOAA SWPC 高能质子",
+   "url": "https://services.swpc.noaa.gov/json/goes/primary/integral-protons-1-day.json",
+   "purpose": "SEP 事件（质子耀斑）判据",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "单位 pfu，>10 视为 S1"
+  },
+  {
+   "id": "s07",
+   "name": "NOAA SWPC 警报流",
+   "url": "https://services.swpc.noaa.gov/products/alerts.json",
+   "purpose": "官方警报原文（含发布时间与编号）",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "全文为纯文本，需按行切分"
+  },
+  {
+   "id": "s08",
+   "name": "NASA DONKI CME",
+   "url": "https://api.nasa.gov/DONKI/CME?startDate=2026-11-01&endDate=2026-12-31&api_key=DEMO_KEY",
+   "purpose": "日冕物质抛射事件",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "DEMO_KEY 有严格限流，常见 429（记 warn 不记 fail）；本地有 6 小时文件缓存兜底"
+  },
+  {
+   "id": "s09",
+   "name": "NASA DONKI GST",
+   "url": "https://api.nasa.gov/DONKI/GST?startDate=2026-11-01&endDate=2026-12-31&api_key=DEMO_KEY",
+   "purpose": "地磁暴事件记录",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "同上，限流"
+  },
+  {
+   "id": "s10",
+   "name": "NASA DONKI SEP",
+   "url": "https://api.nasa.gov/DONKI/SEP?startDate=2026-11-01&endDate=2026-12-31&api_key=DEMO_KEY",
+   "purpose": "太阳高能粒子事件",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": "DONKI/FLR 端点已下线（404），不要回退到它"
+  },
+  {
+   "id": "s11",
+   "name": "JPL CNEOS 火球目录",
+   "url": "https://ssd-api.jpl.nasa.gov/fireball.api?limit=20",
+   "purpose": "卫星监测的大气空爆事件（能量、高度、经纬度）",
+   "grade": "official",
+   "used_by": "global_map.py / astro_monitor.py",
+   "status_note": "官方说明有 1-2 个月滞后，近期事件可能缺失，属正常"
+  },
+  {
+   "id": "s12",
+   "name": "JPL CNEOS 近地小行星接近",
+   "url": "https://ssd-api.jpl.nasa.gov/cad.api?date-min=now&date-max=%2B60&dist-max=0.05&limit=20&sort=date",
+   "purpose": "60 天内 0.05AU 内掠过的近地天体",
+   "grade": "official",
+   "used_by": "astro_monitor.py",
+   "status_note": ""
+  },
+  {
+   "id": "s13",
+   "name": "Natural Earth 1:50m 陆地（jsDelivr 镜像）",
+   "url": "https://fastly.jsdelivr.net/npm/world-atlas@2/land-50m.json",
+   "purpose": "地图陆地轮廓（topojson）",
+   "grade": "mirror",
+   "used_by": "tools/make_map.py",
+   "status_note": "cdn.jsdelivr.net 在本机 TLS 失败，必须用 fastly.jsdelivr.net；raw.githubusercontent.com 不可达"
+  },
+  {
+   "id": "s14",
+   "name": "astronomy-engine（PyPI）",
+   "url": "https://pypi.org/pypi/astronomy-engine/json",
+   "purpose": "日月行星位置、日月食解算引擎",
+   "grade": "official",
+   "used_by": "全部脚本",
+   "status_note": "MIT；纯 Python 无星历文件依赖"
+  },
+  {
+   "id": "s15",
+   "name": "NASA GSFC 日月食年表 2027",
+   "url": "https://eclipse.gsfc.nasa.gov/OH/OH2027.html",
+   "purpose": "食带宽度、食甚时刻的外部对照基准",
+   "grade": "official",
+   "used_by": "scripts/check_calibration.py",
+   "status_note": "Path Width 为食甚时刻地面最大宽度；页面为 HTML 表格，人工摘录进 calibration.json（2026-12-18 核）"
+  },
+  {
+   "id": "s16",
+   "name": "NASA GSFC 日月食年表 2028",
+   "url": "https://eclipse.gsfc.nasa.gov/OH/OH2028.html",
+   "purpose": "同上，2028 两次食的宽度基准",
+   "grade": "official",
+   "used_by": "scripts/check_calibration.py",
+   "status_note": "同上"
+  }
+ ]
+}
