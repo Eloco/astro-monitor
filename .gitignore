@@ -1,0 +1,8 @@
+/*.png
+__pycache__/
+*.pyc
+.DS_Store
+*.zip
+
+# 巡检报告是派生物，不进版本库
+/data/links.csv

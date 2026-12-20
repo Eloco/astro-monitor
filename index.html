@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="idx_title">Astro Monitor · 天文事件监控</title>
+<style>body{font-family:system-ui,sans-serif;margin:3rem auto;max-width:40rem;padding:0 1rem;line-height:1.7}a{display:block;margin:1rem 0;font-size:1.15rem}select{float:right;padding:4px 8px;border-radius:6px}</style>
+</head>
+<body>
+<select id="langSel" aria-label="Language"><option value="zh">ZH</option><option value="en">EN</option><option value="ja">JA</option><option value="ar">AR</option><option value="ru">RU</option></select>
+<h1 data-i18n="idx_title">Astro Monitor · 天文事件监控</h1>
+<a id="lnkDash" data-i18n="idx_dash" href="%E5%A4%A9%E6%96%87%E4%BA%8B%E4%BB%B6%E7%9B%91%E6%8E%A7%E5%8F%B0.html">天文事件监控台 — 日月食、行星、流星雨、空间天气、近地小行星</a>
+<a id="lnkMap" data-i18n="idx_map" href="%E5%85%A8%E7%90%83%E5%A4%A9%E6%96%87%E5%9C%B0%E5%9B%BE.html">全球天文地图 — 昼夜分界、日食带、极光带、火球落点</a>
+<script>
+/* i18n: zh/en/ja/ar/ru, missing -> en */
+const I18N = {"zh": {"language": "语言", "idx_title": "Astro Monitor · 天文事件监控", "idx_dash": "天文事件监控台 — 日月食、行星、流星雨、空间天气、近地小行星", "idx_map": "全球天文地图 — 昼夜分界、日食带、极光带、火球落点"}, "en": {"language": "Language", "idx_title": "Astro Monitor · Astronomy Events", "idx_dash": "Astro Event Monitor — eclipses, planets, meteor showers, space weather, near-Earth asteroids", "idx_map": "Global Astro Map — day/night terminator, eclipse paths, auroral oval, fireball sites"}, "ja": {"language": "言語", "idx_title": "Astro Monitor · 天文イベント", "idx_dash": "天文イベントモニター — 日食・月食、惑星、流星群、宇宙天気、地球近傍小惑星", "idx_map": "世界天文マップ — 昼夜境界、日食帯、オーロラ帯、火球落下点"}, "ar": {"language": "اللغة", "idx_title": "Astro Monitor · الأحداث الفلكية", "idx_dash": "مرصد الأحداث الفلكية — الكسوف والخسوف، الكواكب، زخات الشهب، الطقس الفضائي، الكويكبات القريبة من الأرض", "idx_map": "الخريطة الفلكية العالمية — خط الليل والنهار، مسارات الكسوف، حزام الشفق، مواقع الكرات النارية"}, "ru": {"language": "Язык", "idx_title": "Astro Monitor · Астрономические события", "idx_dash": "Монитор астрономических событий — затмения, планеты, метеорные потоки, космическая погода, околоземные астероиды", "idx_map": "Глобальная астрономическая карта — терминатор, полосы затмений, авроральный овал, места болидов"}};
+const LANGS = ['zh','en','ja','ar','ru'];
+function detectLang(){
+  try{
+    const q = new URLSearchParams(location.search).get('lang');
+    if(LANGS.includes(q)) return q;
+    const saved = localStorage.getItem('astro-lang');
+    if(LANGS.includes(saved)) return saved;
+  }catch(e){}
+  const nav = (navigator.language||'en').slice(0,2).toLowerCase();
+  return LANGS.includes(nav) ? nav : 'en';
+}
+let LANG = detectLang();
+const LOCALE = {zh:'zh-CN',en:'en-US',ja:'ja-JP',ar:'ar-EG',ru:'ru-RU'};
+function t(k){ return (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; }
+function applyLang(){
+  document.documentElement.lang = LOCALE[LANG];
+  document.documentElement.dir = LANG==='ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  const sel = document.getElementById('langSel');
+  sel.value = LANG; sel.setAttribute('aria-label', t('language'));
+  for(const id of ['lnkDash','lnkMap']){
+    const a = document.getElementById(id);
+    a.href = a.pathname.split('/').pop() + '?lang=' + LANG;
+  }
+}
+document.getElementById('langSel').onchange = e=>{
+  LANG = LANGS.includes(e.target.value) ? e.target.value : 'en';
+  try{ localStorage.setItem('astro-lang', LANG); }catch(err){}
+  applyLang();
+};
+applyLang();
+</script>
+</body>
+</html>

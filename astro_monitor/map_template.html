@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="title_map">全球天文地图 · GLOBAL ASTRO MAP</title>
+<style>
+:root{
+  --bg:#03060d; --panel:rgba(9,15,26,.86); --line:rgba(120,170,255,.16);
+  --txt:#dce5f5; --dim:#7d8ca7; --dim2:#55647e;
+  --cyan:#4fd1ff; --amber:#ffb15c; --violet:#a78bfa; --green:#52e0a4; --red:#ff5d6c;
+  --mono:ui-monospace,Menlo,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);overflow:hidden;
+  display:grid;grid-template-rows:54px 1fr}
+
+/* ---------- 顶栏 ---------- */
+header{display:flex;align-items:center;gap:20px;padding:0 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#060a14,#04070f);z-index:20}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.globe{width:28px;height:28px;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#3c6ea8,#0b1a2e 70%);
+  border:1px solid rgba(120,180,255,.4);position:relative}
+.globe::after{content:"";position:absolute;inset:0;border-radius:50%;
+  border:1px solid rgba(79,209,255,.35);transform:scaleY(.42)}
+.brand h1{margin:0;font-size:15px;font-weight:500;letter-spacing:.06em}
+.brand span{font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:var(--dim2);display:block}
+.stats{display:flex;gap:14px;flex:1;flex-wrap:wrap;font-size:11.5px}
+.stat{display:flex;gap:6px;align-items:baseline;font-family:var(--mono);font-size:12px}
+.stat b{font-weight:500;color:#fff}
+.stat i{color:var(--dim2);font-style:normal;font-size:10px;letter-spacing:.1em;font-family:var(--sans)}
+.acts{display:flex;gap:8px}
+button{font-family:inherit;color:var(--txt);background:rgba(20,32,54,.7);border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer;transition:.15s}
+button:hover{border-color:rgba(79,209,255,.45);background:rgba(30,50,80,.8)}
+button.on{background:rgba(79,209,255,.16);border-color:rgba(79,209,255,.5);color:#c9f0ff}
+#langSel{font-family:inherit;color:var(--txt);background:rgba(20,32,54,.7);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px}
+[dir="rtl"] aside{right:auto;left:14px}
+[dir="rtl"] .dock{left:336px;right:14px}
+[dir="rtl"] .zoomctl{left:auto;right:14px}
+[dir="rtl"] #detail dd,[dir="rtl"] .tinfo dd{text-align:left}
+
+/* ---------- 地图 ---------- */
+main{position:relative;overflow:hidden}
+#stage{position:absolute;inset:0;background:
+  radial-gradient(1200px 600px at 50% 0%,#0a1526,#03060d 70%)}
+svg#map{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+svg#map.drag{cursor:grabbing}
+.land{fill:#21456a;stroke:#5a8fc0;stroke-width:.9;vector-effect:non-scaling-stroke}
+.grat{stroke:rgba(120,170,255,.09);stroke-width:1;vector-effect:non-scaling-stroke;fill:none}
+.grat.main{stroke:rgba(120,170,255,.22)}
+.gt{fill:#3d5474;font-size:11px;font-family:var(--mono)}
+.night{fill:#020814;fill-opacity:.48;pointer-events:none}
+.term{fill:none;stroke:rgba(150,205,255,.55);stroke-width:1.2;vector-effect:non-scaling-stroke;pointer-events:none}
+.sunGlow{fill:url(#sunGrad);pointer-events:none}
+.sunDot{fill:#ffe9b0;stroke:#ffb15c;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.aurora{fill:#52e0a4;pointer-events:none;filter:drop-shadow(0 0 6px rgba(82,224,164,.45))}
+.ecl{fill:none;stroke-width:2.6;vector-effect:non-scaling-stroke;cursor:pointer;opacity:.9}
+.ecl:hover{stroke-width:4.4;opacity:1}
+.eclp{stroke-width:1;vector-effect:non-scaling-stroke;fill:none;opacity:.35;stroke-dasharray:2 4}
+.mk{cursor:pointer}
+.mk circle,.mk rect{vector-effect:non-scaling-stroke}
+.mk text{font-family:var(--mono);paint-order:stroke;stroke:#03060d;stroke-width:3px;stroke-linejoin:round}
+.lbl{fill:#c7d4e8;font-size:10.5px;pointer-events:none;user-select:none}
+.lbl.small{fill:#8b9cb8;font-size:9.5px}
+.lbl.hide{display:none}
+
+/* ---------- 侧栏 ---------- */
+aside{position:absolute;top:14px;right:14px;width:308px;z-index:15;display:flex;flex-direction:column;gap:10px;
+  max-height:calc(100% - 28px);overflow:auto;scrollbar-width:thin}
+.panel{background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 18px 40px -22px #000}
+.panel h3{margin:0;padding:11px 14px 8px;font-size:11px;letter-spacing:.16em;color:var(--dim2);
+  font-family:var(--mono);font-weight:400;display:flex;justify-content:space-between;align-items:center}
+.panel h3 em{font-style:normal;color:var(--dim2);letter-spacing:0}
+.pbody{padding:0 14px 12px}
+.lay{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px;cursor:pointer;user-select:none}
+.lay input{appearance:none;width:30px;height:16px;border-radius:9px;background:rgba(255,255,255,.1);
+  position:relative;cursor:pointer;transition:.18s;flex:0 0 auto;border:0}
+.lay input::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:#93a4bd;transition:.18s}
+.lay input:checked{background:rgba(79,209,255,.35)}
+.lay input:checked::after{left:16px;background:#c9f0ff}
+.lay .sw{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
+.lay .cnt{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--dim2)}
+
+.tinfo{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px}
+.tinfo dt{color:var(--dim2)}
+.tinfo dd{margin:0;text-align:right;font-family:var(--mono)}
+.slider{width:100%;margin:10px 0 4px;-webkit-appearance:none;height:4px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(120,170,255,.15),rgba(79,209,255,.5),rgba(120,170,255,.15));outline:none}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:#cbefff;border:2px solid #4fd1ff;cursor:pointer;box-shadow:0 0 10px rgba(79,209,255,.7)}
+.trow{display:flex;gap:6px;margin-top:8px}
+.trow button{flex:1;padding:5px 0;font-size:11.5px}
+
+#detail .empty{color:var(--dim2);font-size:12px;padding:6px 0 10px}
+#detail .tt{font-size:15px;margin-bottom:2px}
+#detail .dt{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+#detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font-size:12px}
+#detail dt{color:var(--dim2)}
+#detail dd{margin:0;text-align:right;font-family:var(--mono)}
+.badge{display:inline-block;font-size:10px;padding:1px 7px;border-radius:5px;border:1px solid;margin-left:6px}
+.b-total{color:#ffb15c;border-color:rgba(255,177,92,.5);background:rgba(255,177,92,.12)}
+.b-annular{color:#4fd1ff;border-color:rgba(79,209,255,.5);background:rgba(79,209,255,.12)}
+.b-hybrid{color:#a78bfa;border-color:rgba(167,139,250,.5);background:rgba(167,139,250,.12)}
+
+/* ---------- 底部 ---------- */
+.dock{position:absolute;left:14px;right:336px;bottom:14px;z-index:14;display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(9,15,26,.82);cursor:pointer;backdrop-filter:blur(8px);transition:.15s;white-space:nowrap}
+.chip:hover{border-color:rgba(79,209,255,.5);color:#c9f0ff}
+.chip b{font-family:var(--mono);font-weight:500;color:var(--amber);margin-right:5px}
+.hud{display:flex;gap:14px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--dim);
+  background:rgba(9,15,26,.8);border:1px solid var(--line);border-radius:9px;padding:6px 12px;
+  backdrop-filter:blur(8px);width:fit-content}
+.hud b{color:var(--txt);font-weight:500}
+.hud .sep{width:1px;height:12px;background:var(--line)}
+
+#tip{position:fixed;pointer-events:none;z-index:40;background:rgba(5,9,18,.96);border:1px solid rgba(120,170,255,.35);
+  border-radius:8px;padding:6px 9px;font-size:11.5px;line-height:1.45;white-space:nowrap;opacity:0;
+  transition:opacity .12s;box-shadow:0 12px 30px -12px #000}
+#tip .t{color:#fff}
+#tip .m{font-family:var(--mono);color:var(--dim);font-size:10.5px}
+
+.zoomctl{position:absolute;left:14px;top:14px;z-index:15;display:flex;flex-direction:column;gap:1px;
+  border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(9,15,26,.85);backdrop-filter:blur(8px)}
+.zoomctl button{border:0;border-radius:0;width:34px;height:32px;font-size:15px;background:transparent}
+.zoomctl button+button{border-top:1px solid var(--line)}
+@media(max-width:820px){
+  aside{width:auto;left:14px;right:14px;top:auto;bottom:120px;max-height:42%}
+  .dock{right:14px}
+  .brand span{display:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="globe"></div>
+    <div><h1 data-i18n="brand_map">全球天文地图</h1><span>GLOBAL ASTRO MAP</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><i>UTC</i><b id="sUTC">--:--:--</b></div>
+    <div class="stat"><i data-i18n="local">本地</i><b id="sLOC">--:--:--</b></div>
+    <div class="stat"><i data-i18n="subsolar">太阳直射点</i><b id="sSun">—</b></div>
+    <div class="stat"><i data-i18n="geomag_kp">地磁 Kp</i><b id="sKp">—</b></div>
+    <div class="stat"><i data-i18n="events_registered">在册事件</i><b id="sEv">—</b></div>
+  </div>
+  <div class="acts">
+    <select id="langSel" aria-label="Language"><option value="zh">ZH</option><option value="en">EN</option><option value="ja">JA</option><option value="ar">AR</option><option value="ru">RU</option></select>
+    <button id="btnReset" data-i18n="reset">复位</button>
+    <button id="btnNight" data-i18n="night_mode">夜间模式</button>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <svg id="map" viewBox="0 0 2000 1000" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <radialGradient id="sunGrad">
+          <stop offset="0%" stop-color="#ffd27a" stop-opacity=".55"/>
+          <stop offset="45%" stop-color="#ffb15c" stop-opacity=".18"/>
+          <stop offset="100%" stop-color="#ffb15c" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6"/>
+        </filter>
+      </defs>
+      <g id="gLand"></g>
+      <g id="gGrat"></g>
+      <g id="gNight"></g>
+      <g id="gAurora"></g>
+      <g id="gEcl"></g>
+      <g id="gMark"></g>
+      <g id="gSun"></g>
+    </svg>
+  </div>
+
+  <div class="zoomctl">
+    <button id="zIn">+</button>
+    <button id="zOut">−</button>
+  </div>
+
+  <aside>
+    <div class="panel">
+      <h3><span data-i18n="layers">图层</span><em id="layHint"></em></h3>
+      <div class="pbody" id="layers"></div>
+    </div>
+    <div class="panel">
+      <h3><span data-i18n="time_machine">时间机器</span><em id="tOff">现在</em></h3>
+      <div class="pbody">
+        <input type="range" class="slider" id="tRange" min="-24" max="24" step="0.25" value="0">
+        <div class="trow">
+          <button id="tPlay" data-i18n="play24">▶ 24h 演示</button>
+          <button id="tNow" data-i18n="back_now">回到现在</button>
+        </div>
+        <dl class="tinfo" style="margin-top:10px">
+          <dt data-i18n="sim_time">模拟时刻 (UTC)</dt><dd id="tUTC">—</dd>
+          <dt data-i18n="subsolar">太阳直射点</dt><dd id="tSub">—</dd>
+          <dt data-i18n="gha">格林尼治时角</dt><dd id="tGha">—</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="panel" id="detail">
+      <h3><span data-i18n="detail">详情</span><em></em></h3>
+      <div class="pbody"><div class="empty" data-i18n="detail_empty">点击地图上的食带、火球或台站查看详情</div></div>
+    </div>
+  </aside>
+
+  <div class="dock">
+    <div class="chips" id="chips"></div>
+    <div class="hud">
+      <span><span data-i18n="pointer">指针</span> <b id="hPos">—</b></span><span class="sep"></span>
+      <span><span data-i18n="projection">投影</span> <b data-i18n="equirect">等距圆柱</b></span><span class="sep"></span>
+      <span><span data-i18n="zoom">缩放</span> <b id="hZoom">1.0×</b></span><span class="sep"></span>
+      <span data-i18n="drag_hint">拖拽平移 · 滚轮缩放</span>
+    </div>
+  </div>
+</main>
+
+<div id="tip"></div>
+
+<script>
+const D = __MAP_DATA__;
+/* ---------- i18n: zh/en/ja/ar/ru, missing -> en ---------- */
+const I18N = {"zh": {"language": "语言", "title_dash": "天文事件监控台 · ASTRO WATCH", "brand_dash": "天文事件监控台", "title_map": "全球天文地图 · GLOBAL ASTRO MAP", "brand_map": "全球天文地图", "nav_overview": "概览", "nav_timeline": "天象时间线", "nav_eclipses": "日月食", "nav_planets": "行星", "nav_meteors": "流星雨", "nav_weather": "空间天气", "nav_impact": "撞击监测", "filter_all": "全部", "cat_eclipse": "日月食", "cat_conj": "行星合", "cat_align": "连珠", "cat_planet": "行星", "cat_meteor": "流星雨", "cat_moon": "月相", "search_ph": "搜索事件…", "rng90": "未来 90 天", "rng365": "未来 1 年", "rng3650": "未来 10 年", "local": "本地", "load_more": "加载更多月份 ↓", "load_more_n": "加载更多月份 ↓（还有 {n} 个月）", "eclipses_h": "全球日月食（未来 10 年）", "ecl_hint": "点位 = 最大食发生地 · 悬停查看详情", "solar_eclipse": "日食", "lunar_legend": "月食（全球可见，仅示意）", "proj_hint": "等距圆柱投影 · 经纬网 30°", "th_type": "类型", "th_peak_utc": "峰值时刻 (UTC)", "th_max_point": "最大食点", "th_obsc": "食分", "th_note": "说明", "planets_h": "行星位置与连珠", "align_h": "行星连珠（多星聚束）", "align_desc": "黄经跨度越小越\"成串\"；3 星以内为常见同天区现象", "th_time": "时间", "th_event": "事件", "th_members": "成员", "opp_h": "冲日 / 大距 / 合", "opp_desc": "冲日 = 整夜可见最亮；大距 = 内行星最佳观测窗口", "meteors_h": "流星雨", "zhr_hint": "ZHR = 理想天况下每小时天顶流量", "weather_h": "太阳活动与空间天气", "kp_chart": "地磁指数 Kp（过去 3 天 + 未来预报）", "xray_chart": "X 射线通量 GOES（1–8 Å，24 小时）", "wind_chart": "太阳风速度（km/s）", "bz_chart": "行星际磁场 Bz（nT，负值 = 更易引发地磁暴）", "alerts_h": "NOAA 警报流", "alerts_desc": "K 指数 / 太阳辐射风暴 / 地磁暴警报", "cme_h": "CME 与耀斑事件（NASA DONKI）", "cme_desc": "日冕物质抛射，速度 >700 km/s 通常值得关注", "impact_h": "撞击监测 · 火球与近地天体", "fireball_legend": "火球（NASA 监测）", "size_hint": "大小 ∝ 释放能量 · 悬停查看", "recent_fb": "近期大气层火球", "recent_fb_desc": "亮度超过阈值、被卫星与次声台站记录到的撞击", "th_time_utc": "时间 (UTC)", "th_pos": "位置", "th_energy": "能量", "th_alt": "高度", "neo_h": "近地小行星掠近（60 天内 < 0.05 AU）", "neo_desc": "LD = 地月距离；尺寸由绝对星等 H 估算", "th_body": "天体", "th_closest": "最近时刻 (UTC)", "th_dist": "距离", "th_relvel": "相对速度", "footer_src1": "数据源：astronomy-engine 天文历算 · NOAA SWPC（Kp / GOES X 射线 / RTSW 太阳风）· NASA DONKI（CME / GST / SEP）· NASA JPL Fireball & CAD", "footer_src2": "地图底图：Natural Earth 110m（world-atlas）· 时区按浏览器本地时间换算", "generated_at": "生成于", "refresh": "刷新：", "xray": "X射线", "solar_wind": "太阳风", "data": "数据", "ago": "{v}前", "day_unit": "天", "occurred": "已发生", "passed": "已过", "no_events": "无事件", "event": "事件", "local_time": "本地时间", "countdown_line": "{tz}倒计时 · 另有 {n} 个事件在册", "risk_title": "空间天气风险", "risk0": "平静", "risk1": "轻度活跃", "risk2": "中等", "risk3": "强", "risk4": "严重", "risk5": "极端", "why_kp_active": "Kp≥4 活跃", "why_gst": "地磁暴 {g}", "why_flare": "{c} 级耀斑", "why_proton": "质子事件 S1+", "normal_range": "各项指标均在正常范围", "geomag_kp": "地磁 Kp", "goes_xray": "GOES X 射线", "peak24": "24h 峰值 {v}", "density": "密度 {v} p/cm³", "proton": "质子 ≥10MeV", "s1_reached": "已达 S1 阈值", "background": "背景水平", "tl_hint": "{n} 个事件 · 显示 {m} 个月", "items": "{n} 项", "no_events_cond": "该条件下没有事件", "no_map_data": "缺少地图数据", "obscuration": "食分", "lunar_tip": "月食全球夜半球可见，点位为示意", "global_night": "—（全球夜半球）", "zod_hint": "当前黄经分布 · 月球约 13°/天，水星约 1.4°/天", "no_align": "3 年内无 3 星以上聚束", "moon_warn_high": "月光干扰较大", "moon_warn_mid": "有一定月光", "moon_warn_low": "暗夜条件好", "countdown": "倒计时", "peak_moonlight": "峰值夜月光", "note": "说明", "no_data": "暂无数据", "now": "现在", "forecast_peak": "预报峰值 {v}", "ago24": "24h 前", "act_ALG": "地磁活动警报", "act_WAR": "预警", "act_ALT": "警报", "act_WAT": "观察", "act_SUM": "摘要", "act_EXT": "延长", "act_CAN": "取消", "sw_msg": "空间天气消息", "k_related": "K 指数相关", "electron_flux": "高能电子通量", "proton_flux": "质子通量", "aurora_word": "极光", "no_alerts": "近期无警报", "source_region": "源区 {v} · ", "gst_event": "地磁暴事件 · Kp 峰值 {v}", "no_cme": "近 10 天无记录到的 CME", "noaa_updated": "NOAA 更新于 {v} UTC", "altitude": "高度", "kt": "千吨", "imp_hint": "火球 {a} 例 · 近地天体 {b} 个 · 数据为监测记录，非预测", "subsolar": "太阳直射点", "subsolar_short": "直射点", "events_registered": "在册事件", "reset": "复位", "night_mode": "夜间模式", "layers": "图层", "time_machine": "时间机器", "play24": "▶ 24h 演示", "pause": "⏸ 暂停", "back_now": "回到现在", "sim_time": "模拟时刻 (UTC)", "gha": "格林尼治时角", "detail": "详情", "detail_empty": "点击地图上的食带、火球或台站查看详情", "pointer": "指针", "projection": "投影", "equirect": "等距圆柱", "zoom": "缩放", "drag_hint": "拖拽平移 · 滚轮缩放", "equator": "赤道", "layer_night": "昼夜分界线", "layer_aurora": "极光带（按 Kp 推测）", "layer_ecl": "日食食带", "layer_fb": "大气层火球", "layer_obs": "观测台站", "layer_city": "城市", "layer_grat": "经纬网", "peak_pos": "食甚位置", "path_width": "食带宽度", "centerline": "中心线", "track_points": "{n} 个轨迹采样点", "no_centerline": "无食带中心线", "locate_peak": "定位食甚点", "locate": "定位", "coords": "坐标", "energy_released": "释放能量", "velocity": "速度", "fireball": "火球", "peak_word": "食甚", "idx_title": "Astro Monitor · 天文事件监控", "idx_dash": "天文事件监控台 — 日月食、行星、流星雨、空间天气、近地小行星", "idx_map": "全球天文地图 — 昼夜分界、日食带、极光带、火球落点"}, "en": {"language": "Language", "title_dash": "Astro Event Monitor · ASTRO WATCH", "brand_dash": "Astro Event Monitor", "title_map": "Global Astro Map · GLOBAL ASTRO MAP", "brand_map": "Global Astro Map", "nav_overview": "Overview", "nav_timeline": "Event Timeline", "nav_eclipses": "Eclipses", "nav_planets": "Planets", "nav_meteors": "Meteor Showers", "nav_weather": "Space Weather", "nav_impact": "Impact Watch", "filter_all": "All", "cat_eclipse": "Eclipse", "cat_conj": "Conjunction", "cat_align": "Alignment", "cat_planet": "Planet", "cat_meteor": "Meteor shower", "cat_moon": "Moon phase", "search_ph": "Search events…", "rng90": "Next 90 days", "rng365": "Next 1 year", "rng3650": "Next 10 years", "local": "Local", "load_more": "Load more months ↓", "load_more_n": "Load more months ↓ ({n} more)", "eclipses_h": "Global Eclipses (next 10 years)", "ecl_hint": "Dots = point of greatest eclipse · hover for details", "solar_eclipse": "Solar eclipse", "lunar_legend": "Lunar eclipse (globally visible, schematic)", "proj_hint": "Equirectangular projection · 30° graticule", "th_type": "Type", "th_peak_utc": "Peak time (UTC)", "th_max_point": "Greatest eclipse point", "th_obsc": "Obscuration", "th_note": "Notes", "planets_h": "Planetary Positions & Alignments", "align_h": "Planetary Alignments (groupings)", "align_desc": "Smaller ecliptic span = tighter string; ≤3 planets is a common same-region sight", "th_time": "Time", "th_event": "Event", "th_members": "Members", "opp_h": "Opposition / Elongation / Conjunction", "opp_desc": "Opposition = visible all night, brightest; elongation = best window for inner planets", "meteors_h": "Meteor Showers", "zhr_hint": "ZHR = zenithal hourly rate under ideal skies", "weather_h": "Solar Activity & Space Weather", "kp_chart": "Geomagnetic Kp (past 3 days + forecast)", "xray_chart": "GOES X-ray flux (1–8 Å, 24 h)", "wind_chart": "Solar wind speed (km/s)", "bz_chart": "Interplanetary Bz (nT; negative = more storm-prone)", "alerts_h": "NOAA Alert Feed", "alerts_desc": "K-index / solar radiation storm / geomagnetic storm alerts", "cme_h": "CME & Flare Events (NASA DONKI)", "cme_desc": "Coronal mass ejections; >700 km/s usually worth watching", "impact_h": "Impact Watch · Fireballs & Near-Earth Objects", "fireball_legend": "Fireballs (NASA monitored)", "size_hint": "Size ∝ energy released · hover to inspect", "recent_fb": "Recent Atmospheric Fireballs", "recent_fb_desc": "Impacts above brightness threshold recorded by satellites & infrasound stations", "th_time_utc": "Time (UTC)", "th_pos": "Location", "th_energy": "Energy", "th_alt": "Altitude", "neo_h": "Near-Earth Asteroid Approaches (<0.05 AU in 60 days)", "neo_desc": "LD = lunar distance; size estimated from absolute magnitude H", "th_body": "Object", "th_closest": "Closest approach (UTC)", "th_dist": "Distance", "th_relvel": "Relative velocity", "footer_src1": "Sources: astronomy-engine ephemeris · NOAA SWPC (Kp / GOES X-ray / RTSW solar wind) · NASA DONKI (CME / GST / SEP) · NASA JPL Fireball & CAD", "footer_src2": "Basemap: Natural Earth 110m (world-atlas) · times converted to browser local time", "generated_at": "Generated at", "refresh": "Refresh:", "xray": "X-ray", "solar_wind": "Solar wind", "data": "Data", "ago": "{v} ago", "day_unit": "d", "occurred": "Occurred", "passed": "Passed", "no_events": "No events", "event": "Event", "local_time": "Local time", "countdown_line": "Countdown in {tz} · {n} more events on record", "risk_title": "Space-weather risk", "risk0": "Quiet", "risk1": "Slightly active", "risk2": "Moderate", "risk3": "Strong", "risk4": "Severe", "risk5": "Extreme", "why_kp_active": "Kp≥4 active", "why_gst": "Geomagnetic storm {g}", "why_flare": "Class {c} flare", "why_proton": "Proton event S1+", "normal_range": "All indicators within normal range", "geomag_kp": "Geomagnetic Kp", "goes_xray": "GOES X-ray", "peak24": "24h peak {v}", "density": "Density {v} p/cm³", "proton": "Protons ≥10MeV", "s1_reached": "S1 threshold reached", "background": "Background level", "tl_hint": "{n} events · showing {m} months", "items": "{n} items", "no_events_cond": "No events under these conditions", "no_map_data": "Map data missing", "obscuration": "Obscuration", "lunar_tip": "Lunar eclipse visible across the night hemisphere; dot is schematic", "global_night": "— (global night hemisphere)", "zod_hint": "Current ecliptic longitudes · Moon ≈13°/day, Mercury ≈1.4°/day", "no_align": "No grouping of 3+ planets within 3 years", "moon_warn_high": "Strong moonlight interference", "moon_warn_mid": "Some moonlight", "moon_warn_low": "Good dark-sky conditions", "countdown": "Countdown", "peak_moonlight": "Peak-night moonlight", "note": "Notes", "no_data": "No data", "now": "Now", "forecast_peak": "Forecast peak {v}", "ago24": "24h ago", "act_ALG": "Geomagnetic activity alert", "act_WAR": "Warning", "act_ALT": "Alert", "act_WAT": "Watch", "act_SUM": "Summary", "act_EXT": "Extension", "act_CAN": "Cancellation", "sw_msg": "Space-weather message", "k_related": "K-index related", "electron_flux": "Energetic electron flux", "proton_flux": "Proton flux", "aurora_word": "Aurora", "no_alerts": "No recent alerts", "source_region": "Source region {v} · ", "gst_event": "Geomagnetic storm event · Kp peak {v}", "no_cme": "No CME recorded in the past 10 days", "noaa_updated": "NOAA updated {v} UTC", "altitude": "Altitude", "kt": "kt", "imp_hint": "{a} fireballs · {b} near-Earth objects · monitored records, not predictions", "subsolar": "Subsolar point", "subsolar_short": "Subsolar", "events_registered": "Events on record", "reset": "Reset", "night_mode": "Night mode", "layers": "Layers", "time_machine": "Time Machine", "play24": "▶ 24h demo", "pause": "⏸ Pause", "back_now": "Back to now", "sim_time": "Simulated time (UTC)", "gha": "Greenwich hour angle", "detail": "Details", "detail_empty": "Click an eclipse path, fireball or station on the map for details", "pointer": "Pointer", "projection": "Projection", "equirect": "Equirectangular", "zoom": "Zoom", "drag_hint": "Drag to pan · scroll to zoom", "equator": "Equator", "layer_night": "Day/night terminator", "layer_aurora": "Auroral oval (estimated from Kp)", "layer_ecl": "Solar eclipse paths", "layer_fb": "Atmospheric fireballs", "layer_obs": "Observatories", "layer_city": "Cities", "layer_grat": "Graticule", "peak_pos": "Greatest-eclipse location", "path_width": "Path width", "centerline": "Centerline", "track_points": "{n} track sample points", "no_centerline": "No eclipse centerline", "locate_peak": "Locate greatest eclipse", "locate": "Locate", "coords": "Coordinates", "energy_released": "Energy released", "velocity": "Velocity", "fireball": "Fireball", "peak_word": "greatest eclipse", "idx_title": "Astro Monitor · Astronomy Events", "idx_dash": "Astro Event Monitor — eclipses, planets, meteor showers, space weather, near-Earth asteroids", "idx_map": "Global Astro Map — day/night terminator, eclipse paths, auroral oval, fireball sites"}, "ja": {"language": "言語", "title_dash": "天文イベントモニター · ASTRO WATCH", "brand_dash": "天文イベントモニター", "title_map": "世界天文マップ · GLOBAL ASTRO MAP", "brand_map": "世界天文マップ", "nav_overview": "概要", "nav_timeline": "天象タイムライン", "nav_eclipses": "日食・月食", "nav_planets": "惑星", "nav_meteors": "流星群", "nav_weather": "宇宙天気", "nav_impact": "衝突監視", "filter_all": "すべて", "cat_eclipse": "日食・月食", "cat_conj": "惑星の合", "cat_align": "惑星直列", "cat_planet": "惑星", "cat_meteor": "流星群", "cat_moon": "月相", "search_ph": "イベントを検索…", "rng90": "今後90日", "rng365": "今後1年", "rng3650": "今後10年", "local": "現地", "load_more": "さらに月を表示 ↓", "load_more_n": "さらに月を表示 ↓（あと{n}か月）", "eclipses_h": "世界の日食・月食（今後10年）", "ecl_hint": "点＝最大食の地点 · ホバーで詳細", "solar_eclipse": "日食", "lunar_legend": "月食（全世界で可視、模式図）", "proj_hint": "正距円筒図法 · 経緯線30°", "th_type": "種類", "th_peak_utc": "最大時刻 (UTC)", "th_max_point": "最大食地点", "th_obsc": "食分", "th_note": "説明", "planets_h": "惑星の位置と直列", "align_h": "惑星直列（集束）", "align_desc": "黄経の幅が小さいほど「一列」；3惑星以内はよくある同天区現象", "th_time": "時刻", "th_event": "イベント", "th_members": "メンバー", "opp_h": "衝 / 最大離角 / 合", "opp_desc": "衝＝一晩中見えて最も明るい；最大離角＝内惑星の最適観測期", "meteors_h": "流星群", "zhr_hint": "ZHR＝理想条件下の天頂出現数/時", "weather_h": "太陽活動と宇宙天気", "kp_chart": "地磁気指数 Kp（過去3日＋予報）", "xray_chart": "GOES X線フラックス（1–8 Å、24時間）", "wind_chart": "太陽風速度（km/s）", "bz_chart": "惑星間磁場 Bz（nT、負値＝磁気嵐が起きやすい）", "alerts_h": "NOAA 警報フィード", "alerts_desc": "K指数 / 太陽放射線嵐 / 磁気嵐警報", "cme_h": "CMEとフレア（NASA DONKI）", "cme_desc": "コロナ質量放出、700 km/s超は要注意", "impact_h": "衝突監視 · 火球と地球近傍天体", "fireball_legend": "火球（NASA監視）", "size_hint": "大きさ∝放出エネルギー · ホバーで表示", "recent_fb": "最近の大気圏火球", "recent_fb_desc": "明るさの閾値を超え、衛星とインフラサウンド観測所が記録した衝突", "th_time_utc": "時刻 (UTC)", "th_pos": "位置", "th_energy": "エネルギー", "th_alt": "高度", "neo_h": "地球近傍小惑星の接近（60日以内 <0.05 AU）", "neo_desc": "LD＝月までの距離；サイズは絶対等級Hから推定", "th_body": "天体", "th_closest": "最接近時刻 (UTC)", "th_dist": "距離", "th_relvel": "相対速度", "footer_src1": "出典：astronomy-engine 天文暦 · NOAA SWPC（Kp / GOES X線 / RTSW太陽風）· NASA DONKI（CME / GST / SEP）· NASA JPL Fireball & CAD", "footer_src2": "地図：Natural Earth 110m（world-atlas）· 時刻はブラウザの現地時間", "generated_at": "生成日時", "refresh": "更新：", "xray": "X線", "solar_wind": "太陽風", "data": "データ", "ago": "{v}前", "day_unit": "日", "occurred": "発生済み", "passed": "経過", "no_events": "イベントなし", "event": "イベント", "local_time": "現地時間", "countdown_line": "{tz}カウントダウン · 他に{n}件のイベント", "risk_title": "宇宙天気リスク", "risk0": "静穏", "risk1": "やや活発", "risk2": "中程度", "risk3": "強い", "risk4": "深刻", "risk5": "極端", "why_kp_active": "Kp≥4 活発", "why_gst": "磁気嵐 {g}", "why_flare": "{c}級フレア", "why_proton": "プロトンイベント S1+", "normal_range": "全指標が正常範囲内", "geomag_kp": "地磁気 Kp", "goes_xray": "GOES X線", "peak24": "24hピーク {v}", "density": "密度 {v} p/cm³", "proton": "プロトン ≥10MeV", "s1_reached": "S1閾値に到達", "background": "バックグラウンド水準", "tl_hint": "{n}件 · {m}か月を表示", "items": "{n}件", "no_events_cond": "この条件ではイベントがありません", "no_map_data": "地図データがありません", "obscuration": "食分", "lunar_tip": "月食は夜半球全域で可視、点は模式図", "global_night": "—（夜半球全域）", "zod_hint": "現在の黄経分布 · 月は約13°/日、水星は約1.4°/日", "no_align": "3年以内に3惑星以上の集束なし", "moon_warn_high": "月明かりの影響大", "moon_warn_mid": "月明かりあり", "moon_warn_low": "暗夜条件良好", "countdown": "カウントダウン", "peak_moonlight": "ピーク夜の月明かり", "note": "説明", "no_data": "データなし", "now": "現在", "forecast_peak": "予報ピーク {v}", "ago24": "24h前", "act_ALG": "地磁気活動警報", "act_WAR": "警報", "act_ALT": "警報", "act_WAT": "注意報", "act_SUM": "概要", "act_EXT": "延長", "act_CAN": "取消", "sw_msg": "宇宙天気メッセージ", "k_related": "K指数関連", "electron_flux": "高エネルギー電子フラックス", "proton_flux": "プロトンフラックス", "aurora_word": "オーロラ", "no_alerts": "最近の警報なし", "source_region": "源領域 {v} · ", "gst_event": "磁気嵐イベント · Kpピーク {v}", "no_cme": "過去10日間にCMEの記録なし", "noaa_updated": "NOAA更新 {v} UTC", "altitude": "高度", "kt": "キロトン", "imp_hint": "火球{a}件 · 地球近傍天体{b}個 · 監視記録であり予測ではない", "subsolar": "太陽直下点", "subsolar_short": "直下点", "events_registered": "登録イベント", "reset": "リセット", "night_mode": "夜間モード", "layers": "レイヤー", "time_machine": "タイムマシン", "play24": "▶ 24hデモ", "pause": "⏸ 一時停止", "back_now": "現在に戻る", "sim_time": "シミュレーション時刻 (UTC)", "gha": "グリニッジ時角", "detail": "詳細", "detail_empty": "地図上の食帯・火球・観測所をクリックして詳細を表示", "pointer": "ポインタ", "projection": "図法", "equirect": "正距円筒", "zoom": "ズーム", "drag_hint": "ドラッグで移動 · スクロールでズーム", "equator": "赤道", "layer_night": "昼夜境界線", "layer_aurora": "オーロラ帯（Kpから推定）", "layer_ecl": "日食帯", "layer_fb": "大気圏火球", "layer_obs": "観測所", "layer_city": "都市", "layer_grat": "経緯線", "peak_pos": "食甚位置", "path_width": "食帯幅", "centerline": "中心線", "track_points": "軌跡サンプル{n}点", "no_centerline": "食帯中心線なし", "locate_peak": "食甚地点へ移動", "locate": "位置へ移動", "coords": "座標", "energy_released": "放出エネルギー", "velocity": "速度", "fireball": "火球", "peak_word": "食甚", "idx_title": "Astro Monitor · 天文イベント", "idx_dash": "天文イベントモニター — 日食・月食、惑星、流星群、宇宙天気、地球近傍小惑星", "idx_map": "世界天文マップ — 昼夜境界、日食帯、オーロラ帯、火球落下点"}, "ar": {"language": "اللغة", "title_dash": "مرصد الأحداث الفلكية · ASTRO WATCH", "brand_dash": "مرصد الأحداث الفلكية", "title_map": "الخريطة الفلكية العالمية · GLOBAL ASTRO MAP", "brand_map": "الخريطة الفلكية العالمية", "nav_overview": "نظرة عامة", "nav_timeline": "الخط الزمني للأحداث", "nav_eclipses": "الكسوف والخسوف", "nav_planets": "الكواكب", "nav_meteors": "زخات الشهب", "nav_weather": "الطقس الفضائي", "nav_impact": "مراقبة الاصطدامات", "filter_all": "الكل", "cat_eclipse": "كسوف/خسوف", "cat_conj": "اقتران كوكبي", "cat_align": "اصطفاف الكواكب", "cat_planet": "كوكب", "cat_meteor": "زخة شهب", "cat_moon": "طور القمر", "search_ph": "ابحث عن حدث…", "rng90": "الأيام التسعون القادمة", "rng365": "السنة القادمة", "rng3650": "السنوات العشر القادمة", "local": "المحلي", "load_more": "تحميل المزيد من الأشهر ↓", "load_more_n": "تحميل المزيد من الأشهر ↓ (تبقّى {n})", "eclipses_h": "الكسوف والخسوف عالميًا (10 سنوات قادمة)", "ecl_hint": "النقاط = موقع أعظم كسوف · مرّر للتفاصيل", "solar_eclipse": "كسوف الشمس", "lunar_legend": "خسوف القمر (يُرى عالميًا، توضيحي)", "proj_hint": "إسقاط أسطواني متساوي المسافات · شبكة 30°", "th_type": "النوع", "th_peak_utc": "وقت الذروة (UTC)", "th_max_point": "نقطة أعظم كسوف", "th_obsc": "مقدار الكسوف", "th_note": "ملاحظات", "planets_h": "مواقع الكواكب واصطفافها", "align_h": "اصطفاف الكواكب (تجمعات)", "align_desc": "كلما صغُر امتداد خط الطول الكسوفي كان الاصطفاف أضيق؛ 3 كواكب أو أقل أمر شائع", "th_time": "الوقت", "th_event": "الحدث", "th_members": "الأعضاء", "opp_h": "التقابل / الاستطالة / الاقتران", "opp_desc": "التقابل = يُرى طوال الليل وأشد لمعانًا؛ الاستطالة = أفضل نافذة للكواكب الداخلية", "meteors_h": "زخات الشهب", "zhr_hint": "ZHR = المعدل الساعي السمتي في ظروف مثالية", "weather_h": "النشاط الشمسي والطقس الفضائي", "kp_chart": "مؤشر Kp المغناطيسي الأرضي (3 أيام ماضية + توقعات)", "xray_chart": "تدفق الأشعة السينية GOES (1–8 Å، 24 ساعة)", "wind_chart": "سرعة الرياح الشمسية (km/s)", "bz_chart": "المجال المغناطيسي بين الكواكب Bz (nT؛ السالب = عواصف أرجح)", "alerts_h": "تنبيهات NOAA", "alerts_desc": "تنبيهات مؤشر K / العواصف الإشعاعية الشمسية / العواصف المغناطيسية", "cme_h": "أحداث CME والتوهجات (NASA DONKI)", "cme_desc": "انبعاثات كتلية إكليلية؛ أكثر من 700 km/s تستحق المتابعة عادة", "impact_h": "مراقبة الاصطدامات · الكرات النارية والأجرام القريبة من الأرض", "fireball_legend": "الكرات النارية (رصد NASA)", "size_hint": "الحجم ∝ الطاقة المنطلقة · مرّر للعرض", "recent_fb": "الكرات النارية الجوية الأخيرة", "recent_fb_desc": "اصطدامات فوق عتبة السطوع سجلتها الأقمار ومحطات الموجات تحت الصوتية", "th_time_utc": "الوقت (UTC)", "th_pos": "الموقع", "th_energy": "الطاقة", "th_alt": "الارتفاع", "neo_h": "اقتراب الكويكبات القريبة من الأرض (<0.05 AU خلال 60 يومًا)", "neo_desc": "LD = مسافة القمر؛ الحجم مقدّر من القدر المطلق H", "th_body": "الجرم", "th_closest": "أقرب اقتراب (UTC)", "th_dist": "المسافة", "th_relvel": "السرعة النسبية", "footer_src1": "المصادر: تقويم astronomy-engine · NOAA SWPC (Kp / أشعة GOES السينية / رياح RTSW الشمسية) · NASA DONKI (CME / GST / SEP) · NASA JPL Fireball & CAD", "footer_src2": "الخريطة الأساسية: Natural Earth 110m (world-atlas) · الأوقات بتوقيت المتصفح المحلي", "generated_at": "أُنشئ في", "refresh": "التحديث:", "xray": "الأشعة السينية", "solar_wind": "الرياح الشمسية", "data": "البيانات", "ago": "قبل {v}", "day_unit": "يوم", "occurred": "حدث بالفعل", "passed": "انقضى", "no_events": "لا أحداث", "event": "حدث", "local_time": "التوقيت المحلي", "countdown_line": "العد التنازلي بـ{tz} · {n} حدثًا آخر مسجلًا", "risk_title": "مخاطر الطقس الفضائي", "risk0": "هادئ", "risk1": "نشاط طفيف", "risk2": "متوسط", "risk3": "قوي", "risk4": "شديد", "risk5": "متطرف", "why_kp_active": "Kp≥4 نشط", "why_gst": "عاصفة مغناطيسية أرضية {g}", "why_flare": "توهج من الفئة {c}", "why_proton": "حدث بروتونات S1+", "normal_range": "جميع المؤشرات ضمن النطاق الطبيعي", "geomag_kp": "Kp المغناطيسي الأرضي", "goes_xray": "أشعة GOES السينية", "peak24": "ذروة 24 ساعة {v}", "density": "الكثافة {v} p/cm³", "proton": "البروتونات ≥10MeV", "s1_reached": "بلغ عتبة S1", "background": "مستوى الخلفية", "tl_hint": "{n} حدثًا · عرض {m} شهرًا", "items": "{n} عنصرًا", "no_events_cond": "لا أحداث بهذه الشروط", "no_map_data": "بيانات الخريطة مفقودة", "obscuration": "مقدار الكسوف", "lunar_tip": "خسوف القمر يُرى في نصف الكرة الليلي؛ النقطة توضيحية", "global_night": "— (نصف الكرة الليلي عالميًا)", "zod_hint": "خطوط الطول الكسوفية الحالية · القمر ≈13°/يوم، عطارد ≈1.4°/يوم", "no_align": "لا تجمع لثلاثة كواكب أو أكثر خلال 3 سنوات", "moon_warn_high": "تداخل قوي لضوء القمر", "moon_warn_mid": "بعض ضوء القمر", "moon_warn_low": "ظروف سماء مظلمة جيدة", "countdown": "العد التنازلي", "peak_moonlight": "ضوء القمر ليلة الذروة", "note": "ملاحظات", "no_data": "لا بيانات", "now": "الآن", "forecast_peak": "ذروة التوقعات {v}", "ago24": "قبل 24 ساعة", "act_ALG": "تنبيه نشاط مغناطيسي أرضي", "act_WAR": "تحذير", "act_ALT": "تنبيه", "act_WAT": "مراقبة", "act_SUM": "ملخص", "act_EXT": "تمديد", "act_CAN": "إلغاء", "sw_msg": "رسالة طقس فضائي", "k_related": "متعلق بمؤشر K", "electron_flux": "تدفق الإلكترونات النشطة", "proton_flux": "تدفق البروتونات", "aurora_word": "الشفق القطبي", "no_alerts": "لا تنبيهات حديثة", "source_region": "منطقة المصدر {v} · ", "gst_event": "حدث عاصفة مغناطيسية · ذروة Kp {v}", "no_cme": "لا CME مسجل خلال 10 أيام", "noaa_updated": "حدّثت NOAA في {v} UTC", "altitude": "الارتفاع", "kt": "كيلوطن", "imp_hint": "{a} كرة نارية · {b} جرمًا قريبًا من الأرض · سجلات رصد، لا تنبؤات", "subsolar": "النقطة تحت الشمس", "subsolar_short": "تحت الشمس", "events_registered": "الأحداث المسجلة", "reset": "إعادة ضبط", "night_mode": "الوضع الليلي", "layers": "الطبقات", "time_machine": "آلة الزمن", "play24": "▶ عرض 24 ساعة", "pause": "⏸ إيقاف مؤقت", "back_now": "العودة إلى الآن", "sim_time": "الوقت المحاكى (UTC)", "gha": "زاوية الساعة في غرينتش", "detail": "التفاصيل", "detail_empty": "انقر على مسار كسوف أو كرة نارية أو محطة على الخريطة للتفاصيل", "pointer": "المؤشر", "projection": "الإسقاط", "equirect": "أسطواني متساوي المسافات", "zoom": "التكبير", "drag_hint": "اسحب للتحريك · مرّر للتكبير", "equator": "خط الاستواء", "layer_night": "خط الفصل بين الليل والنهار", "layer_aurora": "حزام الشفق (مقدّر من Kp)", "layer_ecl": "مسارات كسوف الشمس", "layer_fb": "الكرات النارية الجوية", "layer_obs": "المراصد", "layer_city": "المدن", "layer_grat": "شبكة الإحداثيات", "peak_pos": "موقع أعظم كسوف", "path_width": "عرض المسار", "centerline": "الخط المركزي", "track_points": "{n} نقطة عينة للمسار", "no_centerline": "لا خط مركزي للكسوف", "locate_peak": "تحديد موقع أعظم كسوف", "locate": "تحديد الموقع", "coords": "الإحداثيات", "energy_released": "الطاقة المنطلقة", "velocity": "السرعة", "fireball": "كرة نارية", "peak_word": "أعظم كسوف", "idx_title": "Astro Monitor · الأحداث الفلكية", "idx_dash": "مرصد الأحداث الفلكية — الكسوف والخسوف، الكواكب، زخات الشهب، الطقس الفضائي، الكويكبات القريبة من الأرض", "idx_map": "الخريطة الفلكية العالمية — خط الليل والنهار، مسارات الكسوف، حزام الشفق، مواقع الكرات النارية"}, "ru": {"language": "Язык", "title_dash": "Монитор астрономических событий · ASTRO WATCH", "brand_dash": "Монитор астрономических событий", "title_map": "Глобальная астрономическая карта · GLOBAL ASTRO MAP", "brand_map": "Глобальная астрономическая карта", "nav_overview": "Обзор", "nav_timeline": "Хроника событий", "nav_eclipses": "Затмения", "nav_planets": "Планеты", "nav_meteors": "Метеорные потоки", "nav_weather": "Космическая погода", "nav_impact": "Мониторинг столкновений", "filter_all": "Все", "cat_eclipse": "Затмение", "cat_conj": "Соединение планет", "cat_align": "Парад планет", "cat_planet": "Планета", "cat_meteor": "Метеорный поток", "cat_moon": "Фаза Луны", "search_ph": "Поиск событий…", "rng90": "Следующие 90 дней", "rng365": "Следующий год", "rng3650": "Следующие 10 лет", "local": "Местное", "load_more": "Показать ещё месяцы ↓", "load_more_n": "Показать ещё месяцы ↓ (осталось {n})", "eclipses_h": "Затмения в мире (следующие 10 лет)", "ecl_hint": "Точки — место наибольшего затмения · наведите для деталей", "solar_eclipse": "Солнечное затмение", "lunar_legend": "Лунное затмение (видно глобально, схематично)", "proj_hint": "Равнопромежуточная цилиндрическая проекция · сетка 30°", "th_type": "Тип", "th_peak_utc": "Момент максимума (UTC)", "th_max_point": "Точка наибольшего затмения", "th_obsc": "Фаза затмения", "th_note": "Примечание", "planets_h": "Положения и парады планет", "align_h": "Парады планет (группировки)", "align_desc": "Чем меньше разброс по эклиптической долготе, тем плотнее ряд; до 3 планет — обычное явление", "th_time": "Время", "th_event": "Событие", "th_members": "Участники", "opp_h": "Противостояние / элонгация / соединение", "opp_desc": "Противостояние — видна всю ночь и ярче всего; элонгация — лучшее окно для внутренних планет", "meteors_h": "Метеорные потоки", "zhr_hint": "ZHR — зенитное часовое число при идеальном небе", "weather_h": "Солнечная активность и космическая погода", "kp_chart": "Геомагнитный индекс Kp (3 дня + прогноз)", "xray_chart": "Рентгеновский поток GOES (1–8 Å, 24 ч)", "wind_chart": "Скорость солнечного ветра (км/с)", "bz_chart": "Межпланетное поле Bz (нТл; отрицательное — выше риск бури)", "alerts_h": "Лента оповещений NOAA", "alerts_desc": "Оповещения: индекс K / радиационные и геомагнитные бури", "cme_h": "CME и вспышки (NASA DONKI)", "cme_desc": "Выбросы корональной массы; >700 км/с обычно заслуживают внимания", "impact_h": "Мониторинг столкновений · болиды и околоземные объекты", "fireball_legend": "Болиды (мониторинг NASA)", "size_hint": "Размер ∝ выделенной энергии · наведите для просмотра", "recent_fb": "Недавние атмосферные болиды", "recent_fb_desc": "Столкновения выше порога яркости, записанные спутниками и инфразвуковыми станциями", "th_time_utc": "Время (UTC)", "th_pos": "Местоположение", "th_energy": "Энергия", "th_alt": "Высота", "neo_h": "Сближения околоземных астероидов (<0,05 а.е. за 60 дней)", "neo_desc": "LD — расстояние до Луны; размер оценён по абсолютной величине H", "th_body": "Объект", "th_closest": "Момент сближения (UTC)", "th_dist": "Расстояние", "th_relvel": "Относительная скорость", "footer_src1": "Источники: эфемериды astronomy-engine · NOAA SWPC (Kp / рентген GOES / солнечный ветер RTSW) · NASA DONKI (CME / GST / SEP) · NASA JPL Fireball & CAD", "footer_src2": "Карта: Natural Earth 110m (world-atlas) · время пересчитано в локальное время браузера", "generated_at": "Сгенерировано", "refresh": "Обновление:", "xray": "Рентген", "solar_wind": "Солнечный ветер", "data": "Данные", "ago": "{v} назад", "day_unit": "д", "occurred": "Уже произошло", "passed": "Прошло", "no_events": "Нет событий", "event": "Событие", "local_time": "Местное время", "countdown_line": "Обратный отсчёт ({tz}) · ещё событий в реестре: {n}", "risk_title": "Риск космической погоды", "risk0": "Спокойно", "risk1": "Слабая активность", "risk2": "Умеренно", "risk3": "Сильно", "risk4": "Серьёзно", "risk5": "Экстремально", "why_kp_active": "Kp≥4, активность", "why_gst": "Геомагнитная буря {g}", "why_flare": "Вспышка класса {c}", "why_proton": "Протонное событие S1+", "normal_range": "Все показатели в норме", "geomag_kp": "Геомагнитный Kp", "goes_xray": "Рентген GOES", "peak24": "Пик за 24 ч: {v}", "density": "Плотность {v} p/cm³", "proton": "Протоны ≥10 МэВ", "s1_reached": "Достигнут порог S1", "background": "Фоновый уровень", "tl_hint": "Событий: {n} · показано месяцев: {m}", "items": "{n} шт.", "no_events_cond": "Нет событий при этих условиях", "no_map_data": "Нет данных карты", "obscuration": "Фаза", "lunar_tip": "Лунное затмение видно на ночном полушарии; точка схематична", "global_night": "— (ночное полушарие)", "zod_hint": "Текущие эклиптические долготы · Луна ≈13°/сут, Меркурий ≈1.4°/сут", "no_align": "Нет группировок из 3+ планет за 3 года", "moon_warn_high": "Сильная помеха от лунного света", "moon_warn_mid": "Есть лунный свет", "moon_warn_low": "Хорошие условия тёмного неба", "countdown": "Обратный отсчёт", "peak_moonlight": "Лунный свет в ночь пика", "note": "Примечание", "no_data": "Нет данных", "now": "Сейчас", "forecast_peak": "Прогнозный пик {v}", "ago24": "24 ч назад", "act_ALG": "Оповещение о геомагнитной активности", "act_WAR": "Предупреждение", "act_ALT": "Оповещение", "act_WAT": "Наблюдение", "act_SUM": "Сводка", "act_EXT": "Продление", "act_CAN": "Отмена", "sw_msg": "Сообщение о космической погоде", "k_related": "Связано с индексом K", "electron_flux": "Поток энергичных электронов", "proton_flux": "Поток протонов", "aurora_word": "Полярное сияние", "no_alerts": "Недавних оповещений нет", "source_region": "Область источника {v} · ", "gst_event": "Геомагнитная буря · пик Kp {v}", "no_cme": "CME за последние 10 дней не зафиксировано", "noaa_updated": "NOAA обновлено в {v} UTC", "altitude": "Высота", "kt": "кт", "imp_hint": "Болидов: {a} · околоземных объектов: {b} · записи мониторинга, не прогноз", "subsolar": "Подсолнечная точка", "subsolar_short": "Подсолнечная", "events_registered": "Событий в реестре", "reset": "Сброс", "night_mode": "Ночной режим", "layers": "Слои", "time_machine": "Машина времени", "play24": "▶ Демо 24 ч", "pause": "⏸ Пауза", "back_now": "Вернуться к сейчас", "sim_time": "Модельное время (UTC)", "gha": "Гринвичский часовой угол", "detail": "Подробности", "detail_empty": "Нажмите на полосу затмения, болид или станцию на карте", "pointer": "Указатель", "projection": "Проекция", "equirect": "Равнопромежуточная цилиндрическая", "zoom": "Масштаб", "drag_hint": "Перетаскивание — панорама · колесо — масштаб", "equator": "Экватор", "layer_night": "Терминатор день/ночь", "layer_aurora": "Авроральный овал (оценка по Kp)", "layer_ecl": "Полосы солнечных затмений", "layer_fb": "Атмосферные болиды", "layer_obs": "Обсерватории", "layer_city": "Города", "layer_grat": "Градусная сетка", "peak_pos": "Место наибольшего затмения", "path_width": "Ширина полосы", "centerline": "Центральная линия", "track_points": "Точек траектории: {n}", "no_centerline": "Нет центральной линии затмения", "locate_peak": "Показать точку наибольшего затмения", "locate": "Показать", "coords": "Координаты", "energy_released": "Выделенная энергия", "velocity": "Скорость", "fireball": "Болид", "peak_word": "наибольшее затмение", "idx_title": "Astro Monitor · Астрономические события", "idx_dash": "Монитор астрономических событий — затмения, планеты, метеорные потоки, космическая погода, околоземные астероиды", "idx_map": "Глобальная астрономическая карта — терминатор, полосы затмений, авроральный овал, места болидов"}};
+const PHRASES = {"en": [["全环食（混合食）", "Hybrid solar eclipse"], ["半影月食", "Penumbral lunar eclipse"], ["日全食", "Total solar eclipse"], ["日环食", "Annular solar eclipse"], ["日偏食", "Partial solar eclipse"], ["月全食", "Total lunar eclipse"], ["月偏食", "Partial lunar eclipse"], ["超级月亮", "Supermoon"], ["月球近地点", "Lunar perigee"], ["上弦月", "First quarter moon"], ["下弦月", "Last quarter moon"], ["新月", "New moon"], ["满月", "Full moon"], ["象限仪座流星雨", "Quadrantids"], ["天琴座流星雨", "Lyrids"], ["宝瓶座 η流星雨", "Eta Aquariids"], ["南宝瓶座 δ流星雨", "Southern Delta Aquariids"], ["英仙座流星雨", "Perseids"], ["天龙座流星雨", "Draconids"], ["猎户座流星雨", "Orionids"], ["南金牛座流星雨", "Southern Taurids"], ["北金牛座流星雨", "Northern Taurids"], ["狮子座流星雨", "Leonids"], ["双子座流星雨", "Geminids"], ["小熊座流星雨", "Ursids"], ["流星雨极大", "meteor shower peak"], ["流星雨", " meteor shower"], ["极大", " peak"], ["牧夫座·天龙座交界", "Boötes/Draco border"], ["象限仪座", "Quadrantids"], ["天琴座", "Lyra"], ["宝瓶座", "Aquarius"], ["英仙座", "Perseus"], ["天龙座", "Draco"], ["猎户座", "Orion"], ["金牛座", "Taurus"], ["狮子座", "Leo"], ["双子座", "Gemini"], ["小熊座", "Ursa Minor"], ["哈雷彗星", "Comet Halley"], ["小行星", "Asteroid"], ["彗星", "Comet"], ["辐射点", "Radiant"], ["母体", "Parent body"], ["峰值夜月光", "Peak-night moonlight"], ["星连珠（黄经跨度", "-planet alignment (ecliptic span "], ["星连珠", "-planet alignment"], ["黄经跨度", "ecliptic span"], ["角距", "Separation"], ["最大食点", "Greatest eclipse point"], ["食分", "Obscuration"], ["半影食，肉眼几乎不可见", "penumbral, barely visible to the naked eye"], ["全食持续", "totality lasts"], ["分钟", "min"], ["地月距离", "Earth–Moon distance"], ["（满月同期，视直径偏大）", "(near full moon, larger apparent diameter)"], ["日距角", "Solar elongation"], ["整夜可见，全年最亮最近", "visible all night, brightest & closest of the year"], ["位于太阳背后，不可观测", "behind the Sun, not observable"], ["位于太阳前方，通常不可观测", "in front of the Sun, usually not observable"], ["日落后西方低空可见", "visible low in the west after sunset"], ["黎明前东方低空可见", "visible low in the east before dawn"], ["东大距", " greatest eastern elongation"], ["西大距", " greatest western elongation"], ["上合", " superior conjunction"], ["下合", " inferior conjunction"], ["冲日", " opposition"], ["合日", " solar conjunction"], [" 合 ", " conjunct "], ["太阳", "Sun"], ["月球", "Moon"], ["水星", "Mercury"], ["金星", "Venus"], ["火星", "Mars"], ["木星", "Jupiter"], ["土星", "Saturn"], ["天王星", "Uranus"], ["海王星", "Neptune"], ["白羊", "Aries"], ["金牛", "Taurus"], ["双子", "Gemini"], ["巨蟹", "Cancer"], ["狮子", "Leo"], ["处女", "Virgo"], ["天秤", "Libra"], ["天蝎", "Scorpius"], ["射手", "Sagittarius"], ["摩羯", "Capricorn"], ["水瓶", "Aquarius"], ["双鱼", "Pisces"], ["G5 极端", "G5 Extreme"], ["G4 严重", "G4 Severe"], ["G3 强", "G3 Strong"], ["G2 中等", "G2 Moderate"], ["G1 小", "G1 Minor"], ["平静", "Quiet"], ["冒纳凯亚 Maunakea", "Maunakea"], ["帕瑞纳 VLT", "Paranal VLT"], ["ALMA 毫米波阵", "ALMA array"], ["拉西拉 La Silla", "La Silla"], ["托洛洛山 CTIO", "Cerro Tololo CTIO"], ["帕洛马 Palomar", "Palomar"], ["基特峰 KPNO", "Kitt Peak KPNO"], ["加那利 ORM", "Canary ORM"], ["南非 SALT", "South Africa SALT"], ["赛丁泉 Siding Spring", "Siding Spring"], ["兴隆观测站", "Xinglong Observatory"], ["丽江高美古", "Lijiang Gaomeigu"], ["阿里天文台", "Ali Observatory"], ["冷湖赛什腾", "Lenghu Saishiteng"], ["南山观测站", "Nanshan Observatory"], ["FAST 天眼", "FAST"], ["紫金山天文台", "Purple Mountain Observatory"], ["IceCube 冰立方", "IceCube"], ["夏威夷 · 顶级台址", "Hawaii · premier site"], ["智利 · 甚大望远镜", "Chile · Very Large Telescope"], ["智利 · 亚毫米波", "Chile · submillimetre"], ["智利 · ESO", "Chile · ESO"], ["智利 · 4m 望远镜", "Chile · 4 m telescope"], ["美国 · 5m 海尔", "USA · 5 m Hale"], ["美国 · 4m Mayall", "USA · 4 m Mayall"], ["西班牙 · 10.4m GTC", "Spain · 10.4 m GTC"], ["南非 · 11m 光学", "South Africa · 11 m optical"], ["澳大利亚", "Australia"], ["河北 · LAMOST", "Hebei · LAMOST"], ["云南 · 2.4m", "Yunnan · 2.4 m"], ["西藏 · 原初引力波", "Tibet · primordial gravitational waves"], ["青海 · 世界级台址", "Qinghai · world-class site"], ["新疆 · 26m 射电", "Xinjiang · 26 m radio"], ["贵州 · 500m 射电", "Guizhou · 500 m radio"], ["南京 · 中国现代天文起点", "Nanjing · birthplace of modern Chinese astronomy"], ["南极 · 中微子", "South Pole · neutrinos"], ["北京", "Beijing"], ["上海", "Shanghai"], ["乌鲁木齐", "Ürümqi"], ["香港", "Hong Kong"], ["东京", "Tokyo"], ["新加坡", "Singapore"], ["悉尼", "Sydney"], ["迪拜", "Dubai"], ["莫斯科", "Moscow"], ["伦敦", "London"], ["巴黎", "Paris"], ["柏林", "Berlin"], ["马德里", "Madrid"], ["开罗", "Cairo"], ["开普敦", "Cape Town"], ["纽约", "New York"], ["洛杉矶", "Los Angeles"], ["墨西哥城", "Mexico City"], ["圣保罗", "São Paulo"], ["布宜诺斯艾利斯", "Buenos Aires"], ["檀香山", "Honolulu"], ["雷克雅未克", "Reykjavik"], ["伊斯坦布尔", "Istanbul"]], "ja": [["全环食（混合食）", "金環皆既日食（ハイブリッド）"], ["半影月食", "半影月食"], ["日全食", "皆既日食"], ["日环食", "金環日食"], ["日偏食", "部分日食"], ["月全食", "皆既月食"], ["月偏食", "部分月食"], ["超级月亮", "スーパームーン"], ["月球近地点", "月の近地点"], ["上弦月", "上弦の月"], ["下弦月", "下弦の月"], ["新月", "新月"], ["满月", "満月"], ["象限仪座流星雨", "しぶんぎ座流星群"], ["天琴座流星雨", "こと座流星群"], ["宝瓶座 η流星雨", "みずがめ座η流星群"], ["南宝瓶座 δ流星雨", "みずがめ座δ南流星群"], ["英仙座流星雨", "ペルセウス座流星群"], ["天龙座流星雨", "りゅう座流星群"], ["猎户座流星雨", "オリオン座流星群"], ["南金牛座流星雨", "おうし座南流星群"], ["北金牛座流星雨", "おうし座北流星群"], ["狮子座流星雨", "しし座流星群"], ["双子座流星雨", "ふたご座流星群"], ["小熊座流星雨", "こぐま座流星群"], ["流星雨极大", "流星群の極大"], ["流星雨", "流星群"], ["极大", "の極大"], ["牧夫座·天龙座交界", "うしかい座・りゅう座境界"], ["象限仪座", "しぶんぎ座"], ["天琴座", "こと座"], ["宝瓶座", "みずがめ座"], ["英仙座", "ペルセウス座"], ["天龙座", "りゅう座"], ["猎户座", "オリオン座"], ["金牛座", "おうし座"], ["狮子座", "しし座"], ["双子座", "ふたご座"], ["小熊座", "こぐま座"], ["哈雷彗星", "ハレー彗星"], ["小行星", "小惑星"], ["彗星", "彗星"], ["辐射点", "放射点"], ["母体", "母天体"], ["峰值夜月光", "ピーク夜の月明かり"], ["星连珠（黄经跨度", "惑星直列（黄経幅"], ["星连珠", "惑星直列"], ["黄经跨度", "黄経幅"], ["角距", "角距離"], ["最大食点", "最大食地点"], ["食分", "食分"], ["半影食，肉眼几乎不可见", "半影食、肉眼ではほぼ見えない"], ["全食持续", "皆既継続"], ["分钟", "分"], ["地月距离", "地球–月距離"], ["（满月同期，视直径偏大）", "（満月と同期、視直径が大きい）"], ["日距角", "太陽離角"], ["整夜可见，全年最亮最近", "一晩中可視、年間で最も明るく近い"], ["位于太阳背后，不可观测", "太陽の背後で観測不可"], ["位于太阳前方，通常不可观测", "太陽の前方で通常観測不可"], ["日落后西方低空可见", "日没後、西の低空で可視"], ["黎明前东方低空可见", "夜明け前、東の低空で可視"], ["东大距", "東方最大離角"], ["西大距", "西方最大離角"], ["上合", "外合"], ["下合", "内合"], ["冲日", "衝"], ["合日", "合"], [" 合 ", " 合 "], ["太阳", "太陽"], ["月球", "月"], ["水星", "水星"], ["金星", "金星"], ["火星", "火星"], ["木星", "木星"], ["土星", "土星"], ["天王星", "天王星"], ["海王星", "海王星"], ["白羊", "おひつじ"], ["金牛", "おうし"], ["双子", "ふたご"], ["巨蟹", "かに"], ["狮子", "しし"], ["处女", "おとめ"], ["天秤", "てんびん"], ["天蝎", "さそり"], ["射手", "いて"], ["摩羯", "やぎ"], ["水瓶", "みずがめ"], ["双鱼", "うお"], ["G5 极端", "G5 極端"], ["G4 严重", "G4 深刻"], ["G3 强", "G3 強い"], ["G2 中等", "G2 中程度"], ["G1 小", "G1 小"], ["平静", "静穏"], ["冒纳凯亚 Maunakea", "マウナケア Maunakea"], ["帕瑞纳 VLT", "パラナル VLT"], ["ALMA 毫米波阵", "ALMA 干渉計"], ["拉西拉 La Silla", "ラ・シヤ La Silla"], ["托洛洛山 CTIO", "セロ・トロロ CTIO"], ["帕洛马 Palomar", "パロマー Palomar"], ["基特峰 KPNO", "キットピーク KPNO"], ["加那利 ORM", "カナリア ORM"], ["南非 SALT", "南アフリカ SALT"], ["赛丁泉 Siding Spring", "サイディング・スプリング Siding Spring"], ["兴隆观测站", "興隆観測所"], ["丽江高美古", "麗江高美古"], ["阿里天文台", "阿里天文台"], ["冷湖赛什腾", "冷湖賽什騰"], ["南山观测站", "南山観測所"], ["FAST 天眼", "FAST"], ["紫金山天文台", "紫金山天文台"], ["IceCube 冰立方", "IceCube"], ["夏威夷 · 顶级台址", "ハワイ · 一級サイト"], ["智利 · 甚大望远镜", "チリ · 超大型望遠鏡"], ["智利 · 亚毫米波", "チリ · サブミリ波"], ["智利 · ESO", "チリ · ESO"], ["智利 · 4m 望远镜", "チリ · 4m望遠鏡"], ["美国 · 5m 海尔", "米国 · 5mヘール"], ["美国 · 4m Mayall", "米国 · 4m Mayall"], ["西班牙 · 10.4m GTC", "スペイン · 10.4m GTC"], ["南非 · 11m 光学", "南アフリカ · 11m光学"], ["澳大利亚", "オーストラリア"], ["河北 · LAMOST", "河北 · LAMOST"], ["云南 · 2.4m", "雲南 · 2.4m"], ["西藏 · 原初引力波", "チベット · 原始重力波"], ["青海 · 世界级台址", "青海 · 世界級サイト"], ["新疆 · 26m 射电", "新疆 · 26m電波"], ["贵州 · 500m 射电", "貴州 · 500m電波"], ["南京 · 中国现代天文起点", "南京 · 中国近代天文学の起点"], ["南极 · 中微子", "南極 · ニュートリノ"], ["北京", "北京"], ["上海", "上海"], ["乌鲁木齐", "ウルムチ"], ["香港", "香港"], ["东京", "東京"], ["新加坡", "シンガポール"], ["悉尼", "シドニー"], ["迪拜", "ドバイ"], ["莫斯科", "モスクワ"], ["伦敦", "ロンドン"], ["巴黎", "パリ"], ["柏林", "ベルリン"], ["马德里", "マドリード"], ["开罗", "カイロ"], ["开普敦", "ケープタウン"], ["纽约", "ニューヨーク"], ["洛杉矶", "ロサンゼルス"], ["墨西哥城", "メキシコシティ"], ["圣保罗", "サンパウロ"], ["布宜诺斯艾利斯", "ブエノスアイレス"], ["檀香山", "ホノルル"], ["雷克雅未克", "レイキャビク"], ["伊斯坦布尔", "イスタンブール"]], "ar": [["全环食（混合食）", "كسوف شمسي هجين"], ["半影月食", "خسوف قمري شبه ظلي"], ["日全食", "كسوف شمسي كلي"], ["日环食", "كسوف شمسي حلقي"], ["日偏食", "كسوف شمسي جزئي"], ["月全食", "خسوف قمري كلي"], ["月偏食", "خسوف قمري جزئي"], ["超级月亮", "القمر العملاق"], ["月球近地点", "حضيض القمر"], ["上弦月", "التربيع الأول للقمر"], ["下弦月", "التربيع الأخير للقمر"], ["新月", "المحاق"], ["满月", "البدر"], ["象限仪座流星雨", "زخة الرباعيات"], ["天琴座流星雨", "زخة القيثاريات"], ["宝瓶座 η流星雨", "زخة إيتا الدلويات"], ["南宝瓶座 δ流星雨", "زخة دلتا الدلويات الجنوبية"], ["英仙座流星雨", "زخة البرشاويات"], ["天龙座流星雨", "زخة التنينيات"], ["猎户座流星雨", "زخة الجباريات"], ["南金牛座流星雨", "زخة الثوريات الجنوبية"], ["北金牛座流星雨", "زخة الثوريات الشمالية"], ["狮子座流星雨", "زخة الأسديات"], ["双子座流星雨", "زخة التوأميات"], ["小熊座流星雨", "زخة الدبيات الصغرى"], ["流星雨极大", "ذروة زخة الشهب"], ["流星雨", " زخة شهب"], ["极大", " الذروة"], ["牧夫座·天龙座交界", "حدود العواء/التنين"], ["象限仪座", "الرباعيات"], ["天琴座", "القيثارة"], ["宝瓶座", "الدلو"], ["英仙座", "برشاوس"], ["天龙座", "التنين"], ["猎户座", "الجبار"], ["金牛座", "الثور"], ["狮子座", "الأسد"], ["双子座", "التوأمان"], ["小熊座", "الدب الأصغر"], ["哈雷彗星", "مذنب هالي"], ["小行星", "الكويكب"], ["彗星", "المذنب"], ["辐射点", "نقطة الإشعاع"], ["母体", "الجسم الأم"], ["峰值夜月光", "ضوء القمر ليلة الذروة"], ["星连珠（黄经跨度", "اصطفاف كواكب (امتداد خط الطول الكسوفي "], ["星连珠", "اصطفاف كواكب"], ["黄经跨度", "امتداد خط الطول الكسوفي"], ["角距", "الفصل الزاوي"], ["最大食点", "نقطة أعظم كسوف"], ["食分", "مقدار الكسوف"], ["半影食，肉眼几乎不可见", "شبه ظلي، بالكاد يُرى بالعين المجردة"], ["全食持续", "مدة الكلية"], ["分钟", "دقيقة"], ["地月距离", "مسافة الأرض–القمر"], ["（满月同期，视直径偏大）", "(قرب البدر، قطر ظاهري أكبر)"], ["日距角", "الاستطالة الشمسية"], ["整夜可见，全年最亮最近", "يُرى طوال الليل، الألمع والأقرب في السنة"], ["位于太阳背后，不可观测", "خلف الشمس، لا يمكن رصده"], ["位于太阳前方，通常不可观测", "أمام الشمس، عادة لا يمكن رصده"], ["日落后西方低空可见", "يُرى منخفضًا في الغرب بعد الغروب"], ["黎明前东方低空可见", "يُرى منخفضًا في الشرق قبل الفجر"], ["东大距", " أعظم استطالة شرقية"], ["西大距", " أعظم استطالة غربية"], ["上合", " الاقتران العلوي"], ["下合", " الاقتران السفلي"], ["冲日", " التقابل"], ["合日", " الاقتران الشمسي"], [" 合 ", " مقترن بـ "], ["太阳", "الشمس"], ["月球", "القمر"], ["水星", "عطارد"], ["金星", "الزهرة"], ["火星", "المريخ"], ["木星", "المشتري"], ["土星", "زحل"], ["天王星", "أورانوس"], ["海王星", "نبتون"], ["白羊", "الحمل"], ["金牛", "الثور"], ["双子", "التوأمان"], ["巨蟹", "السرطان"], ["狮子", "الأسد"], ["处女", "العذراء"], ["天秤", "الميزان"], ["天蝎", "العقرب"], ["射手", "القوس"], ["摩羯", "الجدي"], ["水瓶", "الدلو"], ["双鱼", "الحوت"], ["G5 极端", "G5 متطرف"], ["G4 严重", "G4 شديد"], ["G3 强", "G3 قوي"], ["G2 中等", "G2 متوسط"], ["G1 小", "G1 طفيف"], ["平静", "هادئ"], ["冒纳凯亚 Maunakea", "ماونا كيا Maunakea"], ["帕瑞纳 VLT", "بارانال VLT"], ["ALMA 毫米波阵", "مصفوفة ALMA"], ["拉西拉 La Silla", "لا سيا La Silla"], ["托洛洛山 CTIO", "سيرو تولولو CTIO"], ["帕洛马 Palomar", "بالومار Palomar"], ["基特峰 KPNO", "كيت بيك KPNO"], ["加那利 ORM", "جزر الكناري ORM"], ["南非 SALT", "جنوب أفريقيا SALT"], ["赛丁泉 Siding Spring", "سايدينغ سبرينغ Siding Spring"], ["兴隆观测站", "مرصد شينغلونغ"], ["丽江高美古", "ليجيانغ غاوميغو"], ["阿里天文台", "مرصد علي"], ["冷湖赛什腾", "لنغهو سايشيتينغ"], ["南山观测站", "مرصد نانشان"], ["FAST 天眼", "FAST"], ["紫金山天文台", "مرصد الجبل الأرجواني"], ["IceCube 冰立方", "IceCube"], ["夏威夷 · 顶级台址", "هاواي · موقع ممتاز"], ["智利 · 甚大望远镜", "تشيلي · التلسكوب الكبير جدًا"], ["智利 · 亚毫米波", "تشيلي · دون المليمتر"], ["智利 · ESO", "تشيلي · ESO"], ["智利 · 4m 望远镜", "تشيلي · تلسكوب 4 أمتار"], ["美国 · 5m 海尔", "الولايات المتحدة · هيل 5 أمتار"], ["美国 · 4m Mayall", "الولايات المتحدة · Mayall ‏4 أمتار"], ["西班牙 · 10.4m GTC", "إسبانيا · GTC ‏10.4 أمتار"], ["南非 · 11m 光学", "جنوب أفريقيا · بصري 11 مترًا"], ["澳大利亚", "أستراليا"], ["河北 · LAMOST", "خبي · LAMOST"], ["云南 · 2.4m", "يونان · 2.4 متر"], ["西藏 · 原初引力波", "التبت · موجات الجاذبية البدائية"], ["青海 · 世界级台址", "تشينغهاي · موقع عالمي المستوى"], ["新疆 · 26m 射电", "شينجيانغ · راديوي 26 مترًا"], ["贵州 · 500m 射电", "قويتشو · راديوي 500 متر"], ["南京 · 中国现代天文起点", "نانجينغ · مهد علم الفلك الصيني الحديث"], ["南极 · 中微子", "القطب الجنوبي · النيوترينوات"], ["北京", "بكين"], ["上海", "شنغهاي"], ["乌鲁木齐", "أورومتشي"], ["香港", "هونغ كونغ"], ["东京", "طوكيو"], ["新加坡", "سنغافورة"], ["悉尼", "سيدني"], ["迪拜", "دبي"], ["莫斯科", "موسكو"], ["伦敦", "لندن"], ["巴黎", "باريس"], ["柏林", "برلين"], ["马德里", "مدريد"], ["开罗", "القاهرة"], ["开普敦", "كيب تاون"], ["纽约", "نيويورك"], ["洛杉矶", "لوس أنجلوس"], ["墨西哥城", "مدينة مكسيكو"], ["圣保罗", "ساو باولو"], ["布宜诺斯艾利斯", "بوينس آيرس"], ["檀香山", "هونولولو"], ["雷克雅未克", "ريكيافيك"], ["伊斯坦布尔", "إسطنبول"]], "ru": [["全环食（混合食）", "Гибридное солнечное затмение"], ["半影月食", "Полутеневое лунное затмение"], ["日全食", "Полное солнечное затмение"], ["日环食", "Кольцеобразное солнечное затмение"], ["日偏食", "Частное солнечное затмение"], ["月全食", "Полное лунное затмение"], ["月偏食", "Частное лунное затмение"], ["超级月亮", "Суперлуние"], ["月球近地点", "Перигей Луны"], ["上弦月", "Первая четверть Луны"], ["下弦月", "Последняя четверть Луны"], ["新月", "Новолуние"], ["满月", "Полнолуние"], ["象限仪座流星雨", "Квадрантиды"], ["天琴座流星雨", "Лириды"], ["宝瓶座 η流星雨", "Эта-Аквариды"], ["南宝瓶座 δ流星雨", "Южные Дельта-Аквариды"], ["英仙座流星雨", "Персеиды"], ["天龙座流星雨", "Дракониды"], ["猎户座流星雨", "Ориониды"], ["南金牛座流星雨", "Южные Тауриды"], ["北金牛座流星雨", "Северные Тауриды"], ["狮子座流星雨", "Леониды"], ["双子座流星雨", "Геминиды"], ["小熊座流星雨", "Урсиды"], ["流星雨极大", "пик метеорного потока"], ["流星雨", " метеорный поток"], ["极大", " пик"], ["牧夫座·天龙座交界", "граница Волопаса и Дракона"], ["象限仪座", "Квадрантиды"], ["天琴座", "Лира"], ["宝瓶座", "Водолей"], ["英仙座", "Персей"], ["天龙座", "Дракон"], ["猎户座", "Орион"], ["金牛座", "Телец"], ["狮子座", "Лев"], ["双子座", "Близнецы"], ["小熊座", "Малая Медведица"], ["哈雷彗星", "Комета Галлея"], ["小行星", "Астероид"], ["彗星", "Комета"], ["辐射点", "Радиант"], ["母体", "Родительское тело"], ["峰值夜月光", "Лунный свет в ночь пика"], ["星连珠（黄经跨度", "планетный парад (разброс по долготе "], ["星连珠", "планетный парад"], ["黄经跨度", "разброс по эклиптической долготе"], ["角距", "Угловое расстояние"], ["最大食点", "Точка наибольшего затмения"], ["食分", "Фаза"], ["半影食，肉眼几乎不可见", "полутеневое, почти не видно невооружённым глазом"], ["全食持续", "полная фаза длится"], ["分钟", "мин"], ["地月距离", "Расстояние Земля–Луна"], ["（满月同期，视直径偏大）", "(вблизи полнолуния, больший видимый диаметр)"], ["日距角", "Элонгация от Солнца"], ["整夜可见，全年最亮最近", "видна всю ночь, самая яркая и близкая в году"], ["位于太阳背后，不可观测", "за Солнцем, не наблюдается"], ["位于太阳前方，通常不可观测", "перед Солнцем, обычно не наблюдается"], ["日落后西方低空可见", "видна низко на западе после заката"], ["黎明前东方低空可见", "видна низко на востоке перед рассветом"], ["东大距", " — наибольшая восточная элонгация"], ["西大距", " — наибольшая западная элонгация"], ["上合", " — верхнее соединение"], ["下合", " — нижнее соединение"], ["冲日", " — противостояние"], ["合日", " — соединение с Солнцем"], [" 合 ", " в соединении с "], ["太阳", "Солнце"], ["月球", "Луна"], ["水星", "Меркурий"], ["金星", "Венера"], ["火星", "Марс"], ["木星", "Юпитер"], ["土星", "Сатурн"], ["天王星", "Уран"], ["海王星", "Нептун"], ["白羊", "Овен"], ["金牛", "Телец"], ["双子", "Близнецы"], ["巨蟹", "Рак"], ["狮子", "Лев"], ["处女", "Дева"], ["天秤", "Весы"], ["天蝎", "Скорпион"], ["射手", "Стрелец"], ["摩羯", "Козерог"], ["水瓶", "Водолей"], ["双鱼", "Рыбы"], ["G5 极端", "G5 экстремально"], ["G4 严重", "G4 серьёзно"], ["G3 强", "G3 сильно"], ["G2 中等", "G2 умеренно"], ["G1 小", "G1 слабо"], ["平静", "Спокойно"], ["冒纳凯亚 Maunakea", "Мауна-Кеа Maunakea"], ["帕瑞纳 VLT", "Параналь VLT"], ["ALMA 毫米波阵", "Массив ALMA"], ["拉西拉 La Silla", "Ла-Силья La Silla"], ["托洛洛山 CTIO", "Серро-Тололо CTIO"], ["帕洛马 Palomar", "Паломар Palomar"], ["基特峰 KPNO", "Китт-Пик KPNO"], ["加那利 ORM", "Канары ORM"], ["南非 SALT", "ЮАР SALT"], ["赛丁泉 Siding Spring", "Сайдинг-Спринг Siding Spring"], ["兴隆观测站", "Обсерватория Синлун"], ["丽江高美古", "Лицзян Гаомэйгу"], ["阿里天文台", "Обсерватория Али"], ["冷湖赛什腾", "Лэнху Сайшитэн"], ["南山观测站", "Обсерватория Наньшань"], ["FAST 天眼", "FAST"], ["紫金山天文台", "Обсерватория Цзыцзиньшань"], ["IceCube 冰立方", "IceCube"], ["夏威夷 · 顶级台址", "Гавайи · первоклассная площадка"], ["智利 · 甚大望远镜", "Чили · Очень большой телескоп"], ["智利 · 亚毫米波", "Чили · субмиллиметровый"], ["智利 · ESO", "Чили · ESO"], ["智利 · 4m 望远镜", "Чили · телескоп 4 м"], ["美国 · 5m 海尔", "США · 5-м Хейл"], ["美国 · 4m Mayall", "США · 4-м Mayall"], ["西班牙 · 10.4m GTC", "Испания · 10,4-м GTC"], ["南非 · 11m 光学", "ЮАР · оптический 11 м"], ["澳大利亚", "Австралия"], ["河北 · LAMOST", "Хэбэй · LAMOST"], ["云南 · 2.4m", "Юньнань · 2,4 м"], ["西藏 · 原初引力波", "Тибет · первичные гравитационные волны"], ["青海 · 世界级台址", "Цинхай · площадка мирового класса"], ["新疆 · 26m 射电", "Синьцзян · радиотелескоп 26 м"], ["贵州 · 500m 射电", "Гуйчжоу · радиотелескоп 500 м"], ["南京 · 中国现代天文起点", "Нанкин · исток современной китайской астрономии"], ["南极 · 中微子", "Южный полюс · нейтрино"], ["北京", "Пекин"], ["上海", "Шанхай"], ["乌鲁木齐", "Урумчи"], ["香港", "Гонконг"], ["东京", "Токио"], ["新加坡", "Сингапур"], ["悉尼", "Сидней"], ["迪拜", "Дубай"], ["莫斯科", "Москва"], ["伦敦", "Лондон"], ["巴黎", "Париж"], ["柏林", "Берлин"], ["马德里", "Мадрид"], ["开罗", "Каир"], ["开普敦", "Кейптаун"], ["纽约", "Нью-Йорк"], ["洛杉矶", "Лос-Анджелес"], ["墨西哥城", "Мехико"], ["圣保罗", "Сан-Паулу"], ["布宜诺斯艾利斯", "Буэнос-Айрес"], ["檀香山", "Гонолулу"], ["雷克雅未克", "Рейкьявик"], ["伊斯坦布尔", "Стамбул"]]};
+const LANGS = ['zh','en','ja','ar','ru'];
+function detectLang(){
+  try{
+    const q = new URLSearchParams(location.search).get('lang');
+    if(LANGS.includes(q)) return q;
+    const saved = localStorage.getItem('astro-lang');
+    if(LANGS.includes(saved)) return saved;
+  }catch(e){}
+  const nav = (navigator.language||'en').slice(0,2).toLowerCase();
+  return LANGS.includes(nav) ? nav : 'en';
+}
+let LANG = detectLang();
+const LOCALE = {zh:'zh-CN',en:'en-US',ja:'ja-JP',ar:'ar-EG',ru:'ru-RU'};
+function t(k){ return (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; }
+function tf(k, vars){ let s=t(k); for(const key in vars) s=s.split('{'+key+'}').join(vars[key]); return s; }
+/* Translate canonical-Chinese data strings (event titles/details, place names).
+   Unknown fragments fall back to English-free text: residual Han is stripped
+   for non-Chinese UI so Chinese never leaks; empty result -> English label. */
+const _phraseCache = {};
+function loc(s){
+  if(s==null) return '';
+  s = String(s);
+  if(LANG==='zh' || !/[\u4e00-\u9fff]/.test(s)) return s;
+  if(!_phraseCache[LANG]){
+    _phraseCache[LANG] = (PHRASES[LANG]||PHRASES.en).slice().sort((a,b)=>b[0].length-a[0].length);
+  }
+  const held = [];
+  let out = s;
+  for(const [zh,tr] of _phraseCache[LANG]){
+    if(out.includes(zh)){
+      const tok = '\uE000'+held.length+'\uE001';
+      held.push(tr);
+      out = out.split(zh).join(tok);
+    }
+  }
+  out = out.replace(/[\u4e00-\u9fff]+/g,'').replace(/\s{2,}/g,' ').trim(); if(LANG!=='ja') out=out.replace(/（/g,'(').replace(/）/g,')'); out=out.replace(/(\d)\s+-/g,'$1-');
+  out = out.replace(/\uE000(\d+)\uE001/g,(m,i)=>held[Number(i)]);
+  out = out.replace(/^[-·\s]+|[-·\s]+$/g,'').trim();
+  out = out.replace(/(\d)\s+-/g,'$1-').replace(/\s{2,}/g,' ');
+  return out || I18N.en.event;
+}
+function applyStatic(){
+  document.documentElement.lang = LOCALE[LANG];
+  document.documentElement.dir = LANG==='ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>{ el.title = t(el.dataset.i18nTitle); });
+  const sel = document.getElementById('langSel');
+  if(sel){ sel.value = LANG; sel.setAttribute('aria-label', t('language')); }
+}
+function initLangSel(onChange){
+  const sel = document.getElementById('langSel');
+  if(!sel) return;
+  sel.value = LANG;
+  sel.onchange = ()=>{
+    LANG = LANGS.includes(sel.value) ? sel.value : 'en';
+    try{ localStorage.setItem('astro-lang', LANG); }catch(e){}
+    applyStatic();
+    if(onChange) onChange();
+  };
+}
+
+const SW = D.sw || {};
+const W = D.land.w, H = D.land.h;
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const RAD = Math.PI/180;
+
+/* ============ 投影 ============ */
+const px = lon => (lon + 180) / 360 * W;
+const py = lat => (90 - lat) / 180 * H;
+const lonOf = x => x / W * 360 - 180;
+const latOf = y => 90 - y / H * 180;
+
+/* ============ 视图（viewBox 平移缩放） ============ */
+let view = {x:0, y:0, w:W, h:H};
+const svg = $('map');
+function applyView(){
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const z = W / view.w;
+  $('hZoom').textContent = z.toFixed(1) + '×';
+  // 标记随缩放变大（屏幕尺寸基本恒定）
+  const k = Math.pow(z, -0.86);   // 反向缩放：屏幕上尺寸基本恒定
+  svg.querySelectorAll('.mk circle').forEach(c=>{
+    const base = Number(c.dataset.r || 4); c.setAttribute('r', (base*k).toFixed(2));
+  });
+  svg.querySelectorAll('.mk rect').forEach(r=>{
+    const base = Number(r.dataset.s || 4);
+    r.setAttribute('width', (base*k).toFixed(2)); r.setAttribute('height', (base*k).toFixed(2));
+    r.setAttribute('x', (Number(r.dataset.x) - base*k/2).toFixed(2));
+    r.setAttribute('y', (Number(r.dataset.y) - base*k/2).toFixed(2));
+  });
+  const showCity = z > 1.9, showObs = z > 1.5, showPeak = z > 1.25;
+  svg.querySelectorAll('.lbl-city').forEach(t=>t.classList.toggle('hide', !showCity));
+  svg.querySelectorAll('.lbl-obs').forEach(t=>t.classList.toggle('hide', !showObs));
+  svg.querySelectorAll('.lbl-peak').forEach(t=>t.classList.toggle('hide', !showPeak));
+  const pxPerUnit = (svg.clientWidth || W) / view.w;
+  svg.querySelectorAll('.lbl').forEach(t=>{
+    const base = t.classList.contains('lbl-small') ? 9.5 : 11;
+    t.style.fontSize = (base / pxPerUnit).toFixed(2) + 'px';
+  });
+}
+function zoomAt(cx, cy, factor){
+  const rect = svg.getBoundingClientRect();
+  const sx = (cx - rect.left) / rect.width, sy = (cy - rect.top) / rect.height;
+  const mx = view.x + sx*view.w, my = view.y + sy*view.h;
+  let w = Math.max(W/8, Math.min(W, view.w / factor));
+  const h = w / 2;
+  let x = mx - sx*w, y = my - sy*h;
+  x = Math.max(-w*0.08, Math.min(W - w*0.92, x));
+  y = Math.max(-h*0.08, Math.min(H - h*0.92, y));
+  view = {x, y, w, h};
+  applyView();
+}
+function flyTo(lat, lon, zoom){
+  const w = Math.max(W/10, W/zoom), h = w/2;
+  const tx = Math.max(0, Math.min(W-w, px(lon) - w/2));
+  const ty = Math.max(0, Math.min(H-h, py(lat) - h/2));
+  animateView({x:tx, y:ty, w, h});
+}
+let anim = null;
+function animateView(to, ms=620){
+  cancelAnimationFrame(anim);
+  const from = {...view}, t0 = performance.now();
+  const ease = t => t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+  (function step(now){
+    const p = Math.min(1, (now-t0)/ms), e = ease(p);
+    view = {x:from.x+(to.x-from.x)*e, y:from.y+(to.y-from.y)*e,
+            w:from.w+(to.w-from.w)*e, h:from.h+(to.h-from.h)*e};
+    applyView();
+    if(p<1) anim = requestAnimationFrame(step);
+  })(t0);
+}
+
+/* ============ 底图 ============ */
+(function drawLand(){
+  const g = $('gLand');
+  const frag = document.createDocumentFragment();
+  D.land.paths.forEach(d=>{
+    const p = document.createElementNS(NS,'path');
+    p.setAttribute('d', d); p.setAttribute('class','land');
+    frag.appendChild(p);
+  });
+  g.appendChild(frag);
+})();
+function drawGrat(){
+  const g = $('gGrat'); g.innerHTML=''; const frag = document.createDocumentFragment();
+  for(let lon=-180; lon<=180; lon+=30){
+    const l = document.createElementNS(NS,'line');
+    l.setAttribute('x1', px(lon)); l.setAttribute('x2', px(lon));
+    l.setAttribute('y1', 0); l.setAttribute('y2', H);
+    l.setAttribute('class', lon===0||Math.abs(lon)===180 ? 'grat main':'grat');
+    frag.appendChild(l);
+  }
+  for(let lat=-60; lat<=60; lat+=30){
+    const l = document.createElementNS(NS,'line');
+    l.setAttribute('y1', py(lat)); l.setAttribute('y2', py(lat));
+    l.setAttribute('x1', 0); l.setAttribute('x2', W);
+    l.setAttribute('class', lat===0 ? 'grat main':'grat');
+    frag.appendChild(l);
+  }
+  [[-180,'180°'],[0,'0°'],[180,'180°']].forEach(([lon,t])=>{
+    const x = document.createElementNS(NS,'text');
+    x.setAttribute('x', Math.min(W-40, Math.max(4, px(lon)+6))); x.setAttribute('y', 16);
+    x.setAttribute('class','gt'); x.textContent = t; frag.appendChild(x);
+  });
+  [[0,t('equator')],[60,'60°N'],[-60,'60°S']].forEach(([lat,t])=>{
+    const x = document.createElementNS(NS,'text');
+    x.setAttribute('x', 6); x.setAttribute('y', py(lat)-4);
+    x.setAttribute('class','gt'); x.textContent = t; frag.appendChild(x);
+  });
+  g.appendChild(frag);
+}
+drawGrat();
+
+/* ============ 太阳位置（NOAA 近似） ============ */
+function solar(date){
+  const jd = date.getTime()/86400000 + 2440587.5;
+  const T = (jd - 2451545) / 36525;
+  const L0 = (280.46646 + T*(36000.76983 + 0.0003032*T)) % 360;
+  const M = 357.52911 + T*(35999.05029 - 0.0001537*T);
+  const e = 0.016708634 - T*(0.000042037 + 0.0000001267*T);
+  const C = Math.sin(M*RAD)*(1.914602 - T*(0.004817+0.000014*T))
+          + Math.sin(2*M*RAD)*(0.019993-0.000101*T) + Math.sin(3*M*RAD)*0.000289;
+  const lambda = L0 + C - 0.00569 - 0.00478*Math.sin((125.04-1934.136*T)*RAD);
+  const eps0 = 23 + (26 + (21.448 - T*(46.815 + T*(0.00059 - T*0.001813)))/60)/60;
+  const eps = eps0 + 0.00256*Math.cos((125.04-1934.136*T)*RAD);
+  const dec = Math.asin(Math.sin(eps*RAD)*Math.sin(lambda*RAD))/RAD;
+  const y = Math.pow(Math.tan(eps/2*RAD),2);
+  const eq = 4/RAD*(y*Math.sin(2*L0*RAD) - 2*e*Math.sin(M*RAD)
+           + 4*e*y*Math.sin(M*RAD)*Math.cos(2*L0*RAD)
+           - 0.5*y*y*Math.sin(4*L0*RAD) - 1.25*e*e*Math.sin(2*M*RAD));
+  const utcMin = date.getUTCHours()*60 + date.getUTCMinutes() + date.getUTCSeconds()/60;
+  let subLon = 180 - (utcMin + eq)/4;
+  subLon = ((subLon + 540) % 360) - 180;
+  return {dec, eq, subLon};
+}
+
+/* ============ 昼夜线 ============ */
+function renderNight(date){
+  const {dec, subLon} = solar(date);
+  let d = Math.max(-65, Math.min(65, dec));     // 度；接近±90°时公式奇点，限制在极圈内
+  const pts = [];
+  for(let lon=-180; lon<=180; lon+=2){
+    const Hh = (lon - subLon)*RAD;
+    let lat = Math.atan(-Math.cos(Hh)/Math.tan(d*RAD))/RAD;
+    lat = Math.max(-89.9, Math.min(89.9, lat));
+    pts.push([px(lon), py(lat)]);
+  }
+  const southDark = d > 0; // 太阳在北半球 → 南极圈内极夜
+  const closeY = southDark ? H : 0;
+  let path = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for(let i=1;i<pts.length;i++) path += `L${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+  path += `L${W},${closeY}L0,${closeY}Z`;
+  let line = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for(let i=1;i<pts.length;i++) line += `L${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+
+  $('gNight').innerHTML = `<path class="night" d="${path}"/><path class="term" d="${line}"/>`;
+
+  const sx = px(subLon), sy = py(dec), r = 190;
+  $('gSun').innerHTML = `
+    <circle class="sunGlow" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r}"/>
+    <circle class="sunDot" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5"/>
+    <text class="lbl" x="${(sx+9).toFixed(1)}" y="${(sy-7).toFixed(1)}" style="fill:#ffd9a0">☀ ${t('subsolar_short')}</text>`;
+
+  return {dec, subLon};
+}
+
+/* ============ 极光带 ============ */
+function renderAurora(kp){
+  const g = $('gAurora');
+  if(kp==null){ g.innerHTML=''; return; }
+  const center = 67 - 2.6*kp;          // 磁纬带的近似位置
+  const op = kp>=7?.34:kp>=5?.26:kp>=4?.18:.11;
+  const mk = (sign, ph)=>{
+    let top='', bot='';
+    for(let lon=-180; lon<=180; lon+=3){
+      const base = sign*(center + 3.4*Math.cos((lon+ph)*RAD));
+      top += `${top?'L':'M'}${px(lon).toFixed(1)},${py(Math.max(-89,Math.min(89,base+2.4))).toFixed(1)}`;
+      bot = `L${px(lon).toFixed(1)},${py(Math.max(-89,Math.min(89,base-2.4))).toFixed(1)}` + bot;
+    }
+    return `<path class="aurora" d="${top}${bot}Z" opacity="${op}"/>`;
+  };
+  const bands = mk(1,72) + mk(-1,108);
+  g.innerHTML = bands;
+}
+
+/* ============ 日食食带 ============ */
+const KINDCOLOR = {total:'#ffb15c', annular:'#4fd1ff', hybrid:'#a78bfa'};
+function renderEclipses(){
+  const g = $('gEcl');
+  let out = '';
+  D.eclipses.forEach((e, i)=>{
+    const color = KINDCOLOR[e.kindKey] || '#ffb15c';
+    if(e.path && e.path.length){
+      let d = '', open = false, lastX = null;
+      e.path.forEach(p=>{
+        if(!p){ open = false; return; }
+        const X = px(p[1]), Y = py(p[0]);
+        if(open && lastX !== null && Math.abs(X - lastX) > 300) open = false;
+        d += `${open ? 'L' : 'M'}${X.toFixed(1)},${Y.toFixed(1)}`;
+        open = true; lastX = X;
+      });
+      // 光晕 + 主线
+      out += `<path class="ecl" data-i="${i}" d="${d}" stroke="${color}"/>`;
+    }
+    const [la, lo] = e.peak;
+    out += `<g class="mk" data-type="ecl" data-i="${i}">
+      <circle cx="${px(lo).toFixed(1)}" cy="${py(la).toFixed(1)}" r="6" data-r="6"
+        fill="none" stroke="${color}" stroke-width="1.6"/>
+      <circle cx="${px(lo).toFixed(1)}" cy="${py(la).toFixed(1)}" r="2" data-r="2" fill="${color}"/>
+      <text class="lbl lbl-peak" x="${(px(lo)+9).toFixed(1)}" y="${(py(la)+4).toFixed(1)}"
+        style="fill:${color}">${e.date.slice(0,10)} ${loc(e.title)}</text></g>`;
+  });
+  g.innerHTML = out;
+}
+
+/* ============ 火球 / 台站 / 城市 ============ */
+function renderMarkers(){
+  const g = $('gMark');
+  let out = '';
+  const maxE = Math.max(...D.fireballs.map(f=>f.energy||0), 1);
+  D.fireballs.forEach((f, i)=>{
+    const r = 3 + Math.sqrt((f.energy||0)/maxE)*9;
+    out += `<g class="mk" data-type="fb" data-i="${i}">
+      <circle cx="${px(f.lon).toFixed(1)}" cy="${py(f.lat).toFixed(1)}" r="${r.toFixed(1)}" data-r="${r.toFixed(1)}"
+        fill="#52e0a4" fill-opacity=".22" stroke="#52e0a4" stroke-width="1.4"/></g>`;
+  });
+  D.obs.forEach((o, i)=>{
+    out += `<g class="mk" data-type="obs" data-i="${i}">
+      <rect data-x="${px(o.lon).toFixed(1)}" data-y="${py(o.lat).toFixed(1)}" data-s="4.6"
+        x="${px(o.lon)-2.3}" y="${py(o.lat)-2.3}" width="4.6" height="4.6"
+        fill="#a78bfa" fill-opacity=".85" stroke="#03060d" stroke-width=".8"/>
+      <text class="lbl lbl-obs hide" x="${(px(o.lon)+7).toFixed(1)}" y="${(py(o.lat)+3.5).toFixed(1)}"
+        style="fill:#b9a6f5">${loc(o.n.split(' ')[0])}</text></g>`;
+  });
+  D.cities.forEach((c, i)=>{
+    out += `<g class="mk" data-type="city" data-i="${i}">
+      <circle cx="${px(c.lon).toFixed(1)}" cy="${py(c.lat).toFixed(1)}" r="2.6" data-r="2.6"
+        fill="#8ea3c0" fill-opacity=".7"/>
+      <text class="lbl lbl-city hide" x="${(px(c.lon)+6).toFixed(1)}" y="${(py(c.lat)+3.5).toFixed(1)}"
+        style="fill:#7f93b0">${loc(c.n)}</text></g>`;
+  });
+  g.innerHTML = out;
+}
+
+/* ============ 交互提示 ============ */
+const tip = $('tip');
+function showTip(html, ev){
+  tip.innerHTML = html; tip.style.opacity = 1;
+  tip.style.left = Math.min(innerWidth-260, ev.clientX+14)+'px';
+  tip.style.top = (ev.clientY+14)+'px';
+}
+const hideTip = ()=> tip.style.opacity = 0;
+
+/* ============ 详情面板 ============ */
+let detailFn = null;
+function showDetail(html){
+  $('detail').innerHTML = `<h3><span>${t('detail')}</span><em></em></h3><div class="pbody">${html}</div>`;
+}
+function resetDetail(){
+  detailFn = null;
+  $('detail').innerHTML = `<h3><span>${t('detail')}</span><em></em></h3><div class="pbody"><div class="empty">${t('detail_empty')}</div></div>`;
+}
+function detailEclipse(i){
+  detailFn = ()=>detailEclipse(i);
+  const e = D.eclipses[i];
+  const w = e.path.length ? tf('track_points',{n:e.path.filter(Boolean).length}) : t('no_centerline');
+  showDetail(`<div class="tt">${loc(e.title)}</div>
+    <div class="dt">${e.date.replace('T',' ').replace('Z',' UTC')}</div>
+    <dl><dt>${t('peak_pos')}</dt><dd>${e.peak[0].toFixed(2)}°, ${e.peak[1].toFixed(2)}°</dd>
+      <dt>${t('obscuration')}</dt><dd>${e.obsc != null ? e.obsc.toFixed(2) : '—'}</dd>
+      <dt>${t('path_width')}</dt><dd>${e.width_km ? '≈ ' + e.width_km + ' km' : '—'}</dd>
+      <dt>${t('centerline')}</dt><dd>${w}</dd></dl>
+    <div style="margin-top:10px"><button onclick="flyTo(${e.peak[0]},${e.peak[1]},4.2)">${t('locate_peak')}</button></div>`);
+}
+
+/* ============ 时间机器 ============ */
+let offsetH = 0, playing = false, playTimer = null;
+function simTime(){ return new Date(Date.now() + offsetH*3600e3); }
+function fmtUTC(d){
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+function tickTime(){
+  const d = simTime();
+  const {dec, subLon, eq} = renderNight(d);
+  $('sUTC').textContent = fmtUTC(d).slice(11) ;
+  $('sLOC').textContent = new Date(d).toLocaleTimeString(LOCALE[LANG],{hour12:false});
+  $('sSun').textContent = `${dec.toFixed(1)}° ${subLon>=0?'E':'W'}${Math.abs(subLon).toFixed(1)}°`;
+  $('tUTC').textContent = fmtUTC(d);
+  $('tSub').textContent = `${dec.toFixed(2)}°, ${subLon.toFixed(2)}°`;
+  $('tGha').textContent = `${((subLon+180)).toFixed(1)}°`;
+  $('tOff').textContent = offsetH===0 ? t('now') : (offsetH>0?'+':'') + offsetH.toFixed(1) + ' h';
+}
+
+/* ============ 图层开关 ============ */
+const LAYERS = [
+  {k:'night', n:'layer_night', c:'#ffb15c', on:true},
+  {k:'aurora', n:'layer_aurora', c:'#52e0a4', on:true},
+  {k:'ecl', n:'layer_ecl', c:'#ffb15c', on:true, cnt:D.eclipses.length},
+  {k:'fb', n:'layer_fb', c:'#52e0a4', on:true, cnt:D.fireballs.length},
+  {k:'obs', n:'layer_obs', c:'#a78bfa', on:true, cnt:D.obs.length},
+  {k:'city', n:'layer_city', c:'#8ea3c0', on:false, cnt:D.cities.length},
+  {k:'grat', n:'layer_grat', c:'#3d5474', on:true},
+];
+const state = Object.fromEntries(LAYERS.map(l=>[l.k, l.on]));
+function renderLayers(){
+  $('layers').innerHTML = LAYERS.map(l=>`
+    <label class="lay"><input type="checkbox" data-k="${l.k}" ${state[l.k]?'checked':''}>
+      <span class="sw" style="background:${l.c}"></span><span>${t(l.n)}</span>
+      <span class="cnt">${l.cnt!=null?l.cnt:''}</span></label>`).join('');
+  $('layers').querySelectorAll('input').forEach(inp=>{
+    inp.onchange = ()=>{ state[inp.dataset.k] = inp.checked; applyLayers(); };
+  });
+}
+function applyLayers(){
+  $('gNight').style.display = state.night ? '' : 'none';
+  $('gGrat').style.display = state.grat ? '' : 'none';
+  $('gAurora').style.display = state.aurora ? '' : 'none';
+  $('gEcl').style.display = state.ecl ? '' : 'none';
+  const fb = [...document.querySelectorAll('[data-type="fb"]')];
+  const obs = [...document.querySelectorAll('[data-type="obs"]')];
+  const city = [...document.querySelectorAll('[data-type="city"]')];
+  fb.forEach(n=>n.style.display = state.fb?'':'none');
+  obs.forEach(n=>n.style.display = state.obs?'':'none');
+  city.forEach(n=>n.style.display = state.city?'':'none');
+  const cnt = LAYERS.filter(l=>state[l.k]).length;
+  $('layHint').textContent = cnt + ' / ' + LAYERS.length;
+}
+
+/* ============ 事件绑定 ============ */
+svg.addEventListener('pointerdown', ev=>{
+  if(ev.button!==0) return;
+  svg.classList.add('drag');
+  const rect = svg.getBoundingClientRect();
+  const start = {x:ev.clientX, y:ev.clientY, vx:view.x, vy:view.y};
+  let moved = 0;
+  const move = e=>{
+    const dx = (e.clientX-start.x)/rect.width*view.w;
+    const dy = (e.clientY-start.y)/rect.height*view.h;
+    moved = Math.max(moved, Math.abs(e.clientX-start.x)+Math.abs(e.clientY-start.y));
+    view.x = Math.max(-view.w*0.1, Math.min(W-view.w*0.9, start.vx - dx));
+    view.y = Math.max(-view.h*0.1, Math.min(H-view.h*0.9, start.vy - dy));
+    applyView();
+  };
+  const up = e=>{
+    svg.classList.remove('drag');
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    if(moved < 4) pick(e);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+});
+svg.addEventListener('wheel', ev=>{
+  ev.preventDefault();
+  zoomAt(ev.clientX, ev.clientY, ev.deltaY < 0 ? 1.22 : 1/1.22);
+}, {passive:false});
+svg.addEventListener('pointermove', ev=>{
+  const rect = svg.getBoundingClientRect();
+  const x = view.x + (ev.clientX-rect.left)/rect.width*view.w;
+  const y = view.y + (ev.clientY-rect.top)/rect.height*view.h;
+  const la = latOf(y), lo = lonOf(x);
+  if(la>-90&&la<90) $('hPos').textContent =
+    `${Math.abs(la).toFixed(2)}°${la>=0?'N':'S'} ${Math.abs(lo).toFixed(2)}°${lo>=0?'E':'W'}`;
+
+  const t = ev.target.closest('[data-type]');
+  if(!t || !svg.contains(t)){ hideTip(); return; }
+  const type = t.dataset.type, i = Number(t.dataset.i);
+  if(type==='ecl'){
+    const e = D.eclipses[i];
+    showTip(`<div class="t">${loc(e.title)}</div><div class="m">${e.date.slice(0,10)} · ${t('peak_word')} ${e.peak[0].toFixed(1)}°, ${e.peak[1].toFixed(1)}°</div>`, ev);
+  } else if(type==='fb'){
+    const f = D.fireballs[i];
+    showTip(`<div class="t">${t('fireball')} ${f.date}</div><div class="m">${f.impact_e?f.impact_e.toFixed(2)+' kt TNT · ':''}${t('altitude')} ${f.alt??'—'} km</div>`, ev);
+  } else if(type==='obs'){
+    showTip(`<div class="t">${loc(D.obs[i].n)}</div><div class="m">${loc(D.obs[i].d)}</div>`, ev);
+  } else {
+    showTip(`<div class="t">${loc(D.cities[i].n)}</div><div class="m">${D.cities[i].lat.toFixed(2)}°, ${D.cities[i].lon.toFixed(2)}°</div>`, ev);
+  }
+});
+
+function detailFireball(i){
+  detailFn = ()=>detailFireball(i);
+  const f = D.fireballs[i];
+  showDetail(`<div class="tt">${t('layer_fb')}</div><div class="dt">${f.date} UTC</div>
+    <dl><dt>${t('coords')}</dt><dd>${f.lat.toFixed(2)}°, ${f.lon.toFixed(2)}°</dd>
+      <dt>${t('altitude')}</dt><dd>${f.alt??'—'} km</dd>
+      <dt>${t('energy_released')}</dt><dd>${f.impact_e?f.impact_e.toFixed(2)+' kt':(f.energy??'—')}</dd>
+      <dt>${t('velocity')}</dt><dd>${f.vel?f.vel+' km/s':'—'}</dd></dl>
+    <div style="margin-top:10px"><button onclick="flyTo(${f.lat},${f.lon},4)">${t('locate')}</button></div>`);
+}
+function detailObs(i){
+  detailFn = ()=>detailObs(i);
+  const o = D.obs[i];
+  showDetail(`<div class="tt">${loc(o.n)}</div><div class="dt">${loc(o.d)}</div>
+    <dl><dt>${t('coords')}</dt><dd>${o.lat.toFixed(2)}°, ${o.lon.toFixed(2)}°</dd></dl>
+    <div style="margin-top:10px"><button onclick="flyTo(${o.lat},${o.lon},6)">${t('locate')}</button></div>`);
+}
+function detailCity(i){
+  detailFn = ()=>detailCity(i);
+  const c = D.cities[i];
+  showDetail(`<div class="tt">${loc(c.n)}</div>
+    <dl><dt>${t('coords')}</dt><dd>${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°</dd></dl>`);
+}
+function pick(ev){
+  const t = ev.target.closest('[data-type]');
+  if(!t) return;
+  const type = t.dataset.type, i = Number(t.dataset.i);
+  if(type==='ecl'){ detailEclipse(i); flyTo(D.eclipses[i].peak[0], D.eclipses[i].peak[1], 3); }
+  if(type==='fb'){ detailFireball(i); flyTo(D.fireballs[i].lat, D.fireballs[i].lon, 5); }
+  if(type==='obs'){ detailObs(i); flyTo(D.obs[i].lat, D.obs[i].lon, 4); }
+  if(type==='city'){ detailCity(i); flyTo(D.cities[i].lat, D.cities[i].lon, 4); }
+}
+
+$('tRange').oninput = e=>{
+  offsetH = Number(e.target.value);
+  tickTime();
+};
+$('tNow').onclick = ()=>{ stopPlay(); offsetH=0; $('tRange').value=0; tickTime(); };
+$('tPlay').onclick = ()=>{ playing ? stopPlay() : startPlay(); };
+function startPlay(){
+  playing = true; $('tPlay').textContent = t('pause'); $('tPlay').classList.add('on');
+  offsetH = -12; $('tRange').value = -12;
+  playTimer = setInterval(()=>{
+    offsetH += 0.5;
+    if(offsetH > 12){ offsetH = -12; }
+    $('tRange').value = offsetH;
+    tickTime();
+  }, 100);
+}
+function stopPlay(){
+  playing = false; clearInterval(playTimer);
+  $('tPlay').textContent = t('play24'); $('tPlay').classList.remove('on');
+}
+$('btnReset').onclick = ()=>{ stopPlay(); offsetH=0; $('tRange').value=0; view={x:0,y:0,w:W,h:H}; applyView(); tickTime(); };
+let nightUI = false;
+$('btnNight').onclick = ()=>{
+  nightUI = !nightUI;
+  $('btnNight').classList.toggle('on', nightUI);
+  document.body.style.filter = nightUI ? 'brightness(.82) saturate(.9)' : '';
+};
+$('zIn').onclick = ()=> zoomAt(innerWidth/2, innerHeight/2, 1.4);
+$('zOut').onclick = ()=> zoomAt(innerWidth/2, innerHeight/2, 1/1.4);
+
+function renderChips(){
+  $('chips').innerHTML = D.eclipses.map((e,i)=>{
+    const c = KINDCOLOR[e.kindKey]||'#ffb15c';
+    return `<div class="chip" data-i="${i}"><b style="color:${c}">${e.date.slice(0,10)}</b>${loc(e.title)}</div>`;
+  }).join('');
+  $('chips').querySelectorAll('.chip').forEach(ch=>{
+    ch.onclick = ()=>{
+      const i = Number(ch.dataset.i), e = D.eclipses[i];
+      detailEclipse(i); flyTo(e.peak[0], e.peak[1], 4.5);
+    };
+  });
+}
+
+/* ============ 启动 ============ */
+(function boot(){
+  // 统计
+  $('sKp').textContent = SW.kp != null ? SW.kp.toFixed(2) + ' ' + loc(SW.level||'') : '—';
+  $('sEv').textContent = D.counts ? D.counts.events : '—';
+  $('sKp').style.color = SW.kp>=5 ? '#ffb15c' : (SW.kp>=4?'#ffd166':'#52e0a4');
+
+  renderEclipses();
+  renderMarkers();
+  renderAurora(SW.kp);
+  renderLayers();
+  applyLayers();
+  applyView();
+  tickTime();
+
+  renderChips();
+  applyStatic();
+  $('tPlay').textContent = playing ? t('pause') : t('play24');
+  initLangSel(()=>{
+    drawGrat(); renderEclipses(); renderMarkers(); renderLayers(); applyLayers();
+    renderChips(); applyView(); tickTime();
+    $('tPlay').textContent = playing ? t('pause') : t('play24');
+    $('sKp').textContent = SW.kp != null ? SW.kp.toFixed(2) + ' ' + loc(SW.level||'') : '—';
+    if(detailFn) detailFn(); else resetDetail();
+  });
+
+  setInterval(()=>{ if(offsetH===0) tickTime(); }, 1000);
+  addEventListener('resize', ()=>applyView());
+
+  // 首屏：如果有即将发生的日食，定位到它
+  if(D.eclipses.length){ /* 默认保持全球视野 */ }
+})();
+</script>
+</body>
+</html>
